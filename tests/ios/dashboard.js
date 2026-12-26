@@ -272,7 +272,28 @@ pages[0].options.success();
 pages[1].options.error();
 assert.ok(detail().error);
 act('detailRetry');
-pages.at(-1).options.success();
+function finishFlatPage(page) {
+    page.request.hasDimension = () => false;
+    page.request.models = ['visits','hits',''].map(key => ({
+        getTitle: () => key || 'Other', getValue: () => '21', getSortOrder: () => key
+    }));
+    page.options.success();
+}
+finishFlatPage(pages.at(-1));
+const flat = detail().sections[1];
+assert.deepEqual(flat.metrics, []);
+assert.equal(flat.rows[1].metricId,'hits');
+assert.equal(flat.rows[2].metricId,undefined);
+assert.equal(detail().sections[0].rows[0].metricId,undefined);
+const pageCount = pages.length;
+act('detailMetric',flat.id+'|');
+assert.equal(pages.length,pageCount);
+act('detailMetric',flat.id+'|'+flat.rows[1].metricId);
+assert.equal(pages.length,pageCount+1);
+assert.equal(pages.at(-1).metric,'hits');
+finishFlatPage(pages.at(-1));
+assert.equal(detail().sections[1].metric,flat.rows[1].metricId);
+assert.equal(detail().sections[0].metric,'visits');
 assert.ok(!detail().error);
 const section = detail().sections[0];
 assert.ok(section.more);
@@ -504,6 +525,21 @@ for (const name of ['Close','Back','Retry','Metric','Child','More','Date','Segme
     assert.ok(dashboard.includes('"detail' + name + '"'));
 }
 assert.ok(dashboard.includes('.accessibilityValue(Text(row.value))'));
+// SwiftUI source contract. The provider owns the selected metric, even after filtering.
+const card = dashboard.slice(dashboard.indexOf('private struct ReportCard:'), dashboard.indexOf('private struct VisitPage:'));
+const tile = card.slice(card.indexOf('private func metricTile('), card.indexOf('private func reportRow('));
+assert.match(dashboard, /let metricId: String\?/);
+for (const fragment of ['section.metrics.isEmpty && section.rows.contains', 'let row = rows[index]',
+    'if let metricId = row.metricId, !metricId.isEmpty', 'metricTile(row, metricId: metricId)',
+    'Picker("Metric"', 'action("detailChild", section.id + "|" + row.child)', 'ReportGraph(section: section']) {
+    assert.ok(card.includes(fragment), fragment);
+}
+for (const fragment of ['section.metric == metricId', 'action("detailMetric", section.id + "|" + metricId)',
+    '.accessibilityLabel(Text(row.title))', '.accessibilityValue(Text(row.value))',
+    '.accessibilityAddTraits(selected ? .isSelected : [])']) {
+    assert.ok(tile.includes(fragment), fragment);
+}
+assert.doesNotMatch(tile, /query =|detailGraphMetric|detailChild/);
 const visitView = dashboard.slice(dashboard.indexOf('private struct VisitPage:'),dashboard.indexOf('private struct Dashboard:'));
 for (const name of ['Close','Back','Refresh','Older','Newer','Select','Date','Segment','Privacy','Link']) {
     assert.ok(visitView.includes('"visit' + name + '"'));

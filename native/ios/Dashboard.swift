@@ -68,6 +68,7 @@ private struct ReportDetail: Decodable {
         let chartsEnabled: Bool?
         struct Row: Decodable {
             let title, value, child: String
+            let metricId: String?
             let chartValue: Double?
         }
         let id, title, date, metric: String
@@ -431,16 +432,21 @@ private struct ReportCard: View {
                             action: action, toggle: { expandGraph(section.id) })
             }
             if section.chartsEnabled != false { chart(rows) }
-            ForEach(0..<rows.count, id: \.self) { index in
-                let row = rows[index]
-                Divider()
-                if row.child.isEmpty {
-                    line(row)
-                } else {
-                    Button {
-                        query = ""
-                        action("detailChild", section.id + "|" + row.child)
-                    } label: { line(row) }.accessibilityHint("Show breakdown")
+            if section.metrics.isEmpty && section.rows.contains(where: { $0.metricId?.isEmpty == false }) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                    ForEach(0..<rows.count, id: \.self) { index in
+                        let row = rows[index]
+                        if let metricId = row.metricId, !metricId.isEmpty {
+                            metricTile(row, metricId: metricId)
+                        } else {
+                            reportRow(row)
+                        }
+                    }
+                }
+            } else {
+                ForEach(0..<rows.count, id: \.self) { index in
+                    Divider()
+                    reportRow(rows[index])
                 }
             }
             if section.expanded == true {
@@ -451,6 +457,44 @@ private struct ReportCard: View {
             }
         }.padding().frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func metricTile(_ row: Row, metricId: String) -> some View {
+        let selected = section.metric == metricId
+        return Button {
+            action("detailMetric", section.id + "|" + metricId)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    Text(row.title).font(.subheadline).multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                }
+                Text(row.value).font(.title3.bold()).monospacedDigit()
+            }.padding(12).frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+                .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 2)
+                }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(Text(row.title))
+            .accessibilityValue(Text(row.value))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint("Select this report metric")
+    }
+
+    @ViewBuilder private func reportRow(_ row: Row) -> some View {
+        if row.child.isEmpty {
+            line(row)
+        } else {
+            Button {
+                query = ""
+                action("detailChild", section.id + "|" + row.child)
+            } label: { line(row) }.accessibilityHint("Show breakdown")
+        }
     }
 
     func line(_ row: Row) -> some View {

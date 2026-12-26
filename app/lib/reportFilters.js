@@ -10,25 +10,25 @@ exports.open = function (session, action) {
 
     if (action === 'detailDate') {
         var selected = session.getReportDate();
-        require('commands/openDateChooser').execute({
+        if (!current()) return false;
+        return require('nativeReportDate').open({
             period: selected ? selected.getPeriodQueryString() : 'day',
             date: selected ? selected.getDateQueryString() : 'today'
         }, function (period, date) {
-            if (!current() || !date || ['day','week','month','year','range'].indexOf(period) < 0) return;
+            if (!current() || session.getReportDate() !== selected || !date ||
+                ['day','week','month','year','range'].indexOf(period) < 0) return;
             var next = new (require('report/date'))();
             next.setPeriod(period);
             next.setDate(date);
             session.setReportDate(next);
-        });
-        return true;
+        }, session);
     }
     if (action === 'detailSegment') {
-        require('commands/openSegmentChooser').execute({}, function (event) {
+        return require('nativeReportSegment').open(session, function (event) {
             if (!current() || !event || !Object.prototype.hasOwnProperty.call(event, 'segment')) return;
             // resetSegment alone does not notify open reports.
             session.setSegment(event.segment || null);
         });
-        return true;
     }
     return false;
 };
