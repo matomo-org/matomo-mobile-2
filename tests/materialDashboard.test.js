@@ -566,3 +566,36 @@ test('native visitor controls mask on activity pause and confirm host before sen
     assert.ok(!java.includes('visitAdvanced'));
     assert.ok(!fs.readFileSync('app/lib/materialDashboard.js','utf8').includes('visitAdvanced'));
 });
+
+test('flat metric tiles use the section and metric handles even with duplicate titles',()=>{
+    const d=reportDashboard(), p=d.providers[0];
+    const section={id:'summary',title:'Activity',date:'Today',metric:'visits',metrics:[],
+        rows:[{title:'Total',value:'10',child:'',metricId:'visits'},
+              {title:'Total',value:'7',child:'',metricId:'users'},
+              {title:'Note',value:'Demo',child:''}],more:false,error:false};
+    const publish=()=>p.publish({title:'Report',busy:false,error:false,canBack:false,sections:[section]});
+    publish();
+    const shown=d.sent.at(-1).payload.detail.sections[0];
+    assert.deepEqual(shown,section);
+    assert.deepEqual(p.actions,[]);
+    d.route('detailMetric',shown.id+'|'+shown.rows[1].metricId);
+    assert.deepEqual(p.actions,[['detailMetric','summary|users']]);
+    assert.equal(shown.metric,'visits');
+    section.metric='users';
+    publish();
+    assert.equal(d.sent.at(-1).payload.detail.sections[0].metric,'users');
+});
+
+test('Android flat tiles expose selected state and keep filtering, graphs and dimensional drilldown',()=>{
+    const java=fs.readFileSync('app/platform/android/java/org/piwik/mobile2/dashboard/Dashboard.java','utf8');
+    const tile=java.split('MaterialButton metricTile(')[1].split('void renderSection(')[0];
+    for(const part of ['request("detailMetric",sectionId+"|"+metricId)','setSelected(selected)',
+        'setStateDescription(selected?', 'setContentDescription(title+', 'setEnabled(!busy)'])
+        assert.ok(tile.includes(part),part);
+    const section=java.split('void renderSection(')[1].split('void catalog(')[0];
+    for(const part of ['flat=metrics.length()==0','flat && !row.isNull("metricId")',
+        'if(!metricId.isEmpty())','metricId.equals(current)','inlineGraph(panel,section,busy)',
+        'request("detailChild",id+"|"+child)','pickMetric(section)'])
+        assert.ok(section.includes(part),part);
+    assert.ok(section.includes('contains(term)') && section.indexOf('contains(term)')<section.indexOf('line=metricTile('));
+});

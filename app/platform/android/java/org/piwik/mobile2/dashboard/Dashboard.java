@@ -1047,6 +1047,22 @@ final class Dashboard {
             setImageMatrix(matrix);
         }
     }
+    MaterialButton metricTile(String sectionId,String metricId,String title,String value,
+                              boolean selected,boolean busy) {
+        MaterialButton tile=button((selected?"✓  ":"")+title+"\n"+value,0,
+            selected?surface:base,selected?accent:ink,
+            ()->request("detailMetric",sectionId+"|"+metricId));
+        tile.setSingleLine(false);
+        tile.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(16),dp(14),dp(16),dp(14));
+        tile.setStrokeColor(ColorStateList.valueOf(selected?accent:line));
+        tile.setStrokeWidth(dp(selected?2:1));
+        tile.setContentDescription(title+", "+value);
+        tile.setSelected(selected);
+        tile.setStateDescription(selected?"Métrica selecionada":"Métrica não selecionada");
+        tile.setEnabled(!busy);
+        return tile;
+    }
     void renderSection(LinearLayout parent,JSONObject section,String term,boolean busy) {
         String id=section.optString("id"), name=section.optString("title");
         MaterialCardView container=new MaterialCardView(context);
@@ -1063,6 +1079,7 @@ final class Dashboard {
         panel.addView(heading);
         panel.addView(label(section.optString("date"),13,muted,false));
         JSONArray metrics=section.optJSONArray("metrics");
+        boolean flat=metrics.length()==0;
         String current=section.optString("metric");
         for(int i=0;i<metrics.length();i++) {
             JSONObject metric=metrics.optJSONObject(i);
@@ -1073,7 +1090,7 @@ final class Dashboard {
         }
         if(metrics.length()>1 && !busy)
             entry(panel,0,"Métrica",current,null,()->pickMetric(section));
-        else if(!current.isEmpty()) panel.addView(label(current,15,accent,true));
+        else if(!flat && !current.isEmpty()) panel.addView(label(current,15,accent,true));
         if(section.optBoolean("error")) retry(panel,busy);
         else inlineGraph(panel,section,busy);
         JSONArray rows=section.optJSONArray("rows");
@@ -1088,11 +1105,18 @@ final class Dashboard {
             String title=row.optString("title"), value=row.optString("value"), child=row.optString("child");
             if(!(name+" "+title+" "+value).toLowerCase(LOCALE).contains(term)) continue;
             shown++;
-            Runnable drill=busy || child.isEmpty()?null:()->{
-                query="";
-                request("detailChild",id+"|"+child);
-            };
-            LinearLayout line=entry(panel,0,title,null,value,drill);
+            String metricId=flat && !row.isNull("metricId")?row.optString("metricId"):"";
+            View line;
+            if(!metricId.isEmpty()) {
+                line=metricTile(id,metricId,title,value,metricId.equals(current),busy);
+                panel.addView(line,FILL,WRAP);
+            } else {
+                Runnable drill=busy || child.isEmpty()?null:()->{
+                    query="";
+                    request("detailChild",id+"|"+child);
+                };
+                line=entry(panel,0,title,null,value,drill);
+            }
             double n=row.optDouble("chartValue",Double.NaN);
             if(section.optBoolean("chartsEnabled",true) && max>0 && Double.isFinite(n)) {
                 LinearProgressIndicator bar=new LinearProgressIndicator(context);
@@ -1103,7 +1127,7 @@ final class Dashboard {
                 bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 panel.addView(bar,FILL,dp(5));
                 line.setFocusable(true);
-                line.setContentDescription(title+", "+current+", "+value+", barra de "+
+                line.setContentDescription(title+", "+(flat?"":current+", ")+value+", barra de "+
                     Math.round(100*(n/max))+"% do maior valor");
             }
         }

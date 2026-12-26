@@ -85,11 +85,18 @@ exports.create = function (session, publish) {
         item.childAction = collection.getActionToLoadSubTables();
         var models = collection.models;
         var rows = (dimension ? models.slice(0, PAGE) : models).map(function (model) {
-            var child = item.childAction && model.getSubtableId();
-            return {
+            var child = dimension && item.childAction && model.getSubtableId();
+            var row = {
                 title: display(model.getTitle()), value: display(model.getValue()),
                 child: child && /^\d+$/.test(String(child)) ? String(child) : ''
             };
+            if (!dimension) {
+                var key = model.getSortOrder();
+                if (typeof key === 'string' && /^[a-zA-Z0-9_.-]+$/.test(key) && display(key) === key) {
+                    row.metricId = key;
+                }
+            }
+            return row;
         });
         // A flat summary mixes units (counts, durations, rates). Only plot a
         // single metric across dimensions. Keep the formatted value for text.
@@ -232,7 +239,8 @@ exports.create = function (session, publish) {
             } else if (name === 'detailMore' && parts.length === 1 && view.more && !item.pending) {
                 reload(item);
             } else if (name === 'detailMetric' && key !== view.metric &&
-                       view.metrics.some(function (m) { return m.id === key; })) {
+                       key && (view.metrics.some(function (m) { return m.id === key; }) ||
+                       view.rows.some(function (r) { return r.metricId === key; }))) {
                 resetGraphs(current);
                 reload(item, key);
             } else if (name === 'detailChild' && key) {

@@ -13,6 +13,19 @@ At the inspected revisions, both native catalogs delegate report detail to Titan
 
 Both platforms use `app/lib/nativeReports.js`, dashboard routing and native action names for all nine detail events. The provider requests one extra row and offsets by the number already loaded. Check pagination against classic Show All, especially when a search matches only later pages. See the offline checks and device checklist below.
 
+## Summary metrics and filters
+
+Summary tiles use the metric key from the processed report. Tapping a tile
+requests the selected column again. A graph-only selection changes the graph
+independently. Check zero values, identical translated labels, search and
+selected-state announcements. Dimension reports retain their metric picker.
+
+On both platforms check the report and visitor log with a custom range and
+a saved segment. Verify cancel, clearing a segment, retry after an offline
+request and changing accounts while the chooser is visible. Verify that the
+new selections apply to the graph and table together. These device checks
+are still pending.
+
 ## Classic behavior to preserve
 
 Controller names below refer to `app/controllers/*.js`. Use the site's report metadata as the inventory. Enabled plugins and report parameters can vary by site.
@@ -23,7 +36,7 @@ Controller names below refer to `app/controllers/*.js`. Use the site's report me
 | `report_with_dimension*`, `report_row`, `report_metadata`, `report_metrics_chooser` | Show date, selected metric, sorted labels, formatted values and available logos. Toggle Show All and Show Less, returning to the expansion point. | `more` supports expansion. Show less returns to the first 40 rows locally and re-expansion uses the same metric. Logos still require verification. |
 | `report_subtable`, `app/models/piwikProcessedReport.js` | Resolve child module, action and subtable ID from metadata. Fetch with the current date, segment, metric and row limit. | Keep request parameters in JS. A duplicate label must never select the wrong child. |
 | `report_without_dimension` | Display metric tiles. Selecting a tile changes the metric and refreshes the report. | Preserve all metrics, units and selected state even without child rows. |
-| `report_configurator`, `report/date.js` under `app/lib` for date logic | Site, date and segment changes affect report requests. | Dashboard period shortcuts alone cannot represent every filter. Date and segment still use legacy controls. |
+| `report_configurator`, `report/date.js` under `app/lib` for date logic | Site, date and segment changes affect report requests. | Dashboard period shortcuts alone cannot represent every filter. Compare native filter windows with the original date and segment controls. |
 
 ## Graph interactions
 
