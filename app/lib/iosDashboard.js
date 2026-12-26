@@ -201,7 +201,8 @@ exports.open = function (Alloy) {
             provider.action(name, value || '');
             return;
         }
-        var target = selectedReport.legacy;
+        var focused = provider.focusedModel && provider.focusedModel();
+        var target = focused ? {report: focused} : selectedReport.legacy;
         var controller = 'report_composite';
         if (target.report) controller = target.report.hasDimension() ?
             'report_with_dimension' : 'report_without_dimension';
@@ -349,7 +350,7 @@ exports.open = function (Alloy) {
         var value = event.value;
         switch (event.action) {
             case 'detailClose': case 'detailBack': case 'detailRetry':
-            case 'detailMetric': case 'detailChild': case 'detailMore': case 'detailLess':
+            case 'detailFocus': case 'detailMetric': case 'detailChild': case 'detailMore': case 'detailLess':
             case 'detailGraph': case 'detailGraphMetric':
             case 'detailDate': case 'detailSegment': case 'detailAdvanced':
                 reportAction(event.action, value);

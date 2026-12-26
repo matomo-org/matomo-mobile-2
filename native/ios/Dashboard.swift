@@ -383,7 +383,7 @@ private struct ReportPage: View {
                         Text("No data available")
                     }
                     ForEach(detail.sections) { section in
-                        ReportCard(section: section, expandGraph: expandGraph, query: $query, busy: detail.busy, action: { name, value in
+                        ReportCard(section: section, canFocus: detail.sections.count > 1, expandGraph: expandGraph, query: $query, busy: detail.busy, action: { name, value in
                             action(name, value)
                             if name == "detailLess" {
                                 DispatchQueue.main.async { reader.scrollTo("page-" + value, anchor: .bottom) }
@@ -403,6 +403,7 @@ private struct ReportPage: View {
 private struct ReportCard: View {
     typealias Row = ReportDetail.Section.Row
     let section: ReportDetail.Section
+    let canFocus: Bool
     let expandGraph: (String) -> Void
     @Binding var query: String
     let busy: Bool
@@ -414,7 +415,20 @@ private struct ReportCard: View {
             search.isEmpty || $0.title.localizedStandardContains(search) || $0.value.localizedStandardContains(search)
         }
         VStack(alignment: .leading, spacing: 8) {
-            Text(section.title).font(.headline).accessibilityAddTraits(.isHeader)
+            if canFocus {
+                Button {
+                    query = ""
+                    action("detailFocus", section.id)
+                } label: {
+                    HStack {
+                        Text(section.title).font(.headline).multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "chevron.right").accessibilityHidden(true)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.accessibilityHint("Open report").accessibilityAddTraits(.isHeader)
+            } else {
+                Text(section.title).font(.headline).accessibilityAddTraits(.isHeader)
+            }
             if !section.date.isEmpty { Text(section.date).font(.subheadline).foregroundStyle(.secondary) }
             if !section.metrics.isEmpty {
                 Picker("Metric", selection: Binding(get: { section.metric }, set: { metric in
