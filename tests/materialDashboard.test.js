@@ -329,7 +329,7 @@ function reportDashboard() {
 
 test('detail events use string identifiers and obsolete providers cannot publish',()=>{
     const d=reportDashboard(), p=d.providers[0];
-    const actions=[['detailMetric','a|count'],['detailChild','a|3'],['detailMore','a'],['detailLess','a'],
+    const actions=[['detailFocus','a'],['detailMetric','a|count'],['detailChild','a|3'],['detailMore','a'],['detailLess','a'],
         ['detailRetry',''],['detailBack',''],['detailClose','']];
     actions.forEach(([name,value])=>d.route(name,value));
     assert.deepEqual(p.actions,actions);

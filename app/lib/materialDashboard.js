@@ -116,6 +116,8 @@ exports.open = function (site, account, legacy) {
         if (!provider || !sameSession()) return;
         var target = selection;
         if (action === 'detailAdvanced') {
+            var focused = provider.focusedModel && provider.focusedModel();
+            if (focused) target = {models: [focused]};
             hide();
             if (target.category) {
                 Alloy.createController('report_composite',{reportCategory:target.title}).open();
@@ -424,6 +426,7 @@ exports.open = function (site, account, legacy) {
         case 'detailGraph':
         case 'detailGraphMetric':
         case 'detailMetric':
+        case 'detailFocus':
         case 'detailChild':
         case 'detailLess':
         case 'detailMore': detailAction(e.action,e.value); break;

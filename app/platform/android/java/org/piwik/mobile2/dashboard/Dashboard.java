@@ -776,7 +776,7 @@ final class Dashboard {
         Runnable filter=()->{
             results.removeAllViews();
             String term=query.trim().toLowerCase(LOCALE);
-            for(int i=0;i<sections.length();i++) renderSection(results,sections.optJSONObject(i),term,busy);
+            for(int i=0;i<sections.length();i++) renderSection(results,sections.optJSONObject(i),term,busy,sections.length()>1);
         };
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
@@ -1063,7 +1063,7 @@ final class Dashboard {
         tile.setEnabled(!busy);
         return tile;
     }
-    void renderSection(LinearLayout parent,JSONObject section,String term,boolean busy) {
+    void renderSection(LinearLayout parent,JSONObject section,String term,boolean busy,boolean canFocus) {
         String id=section.optString("id"), name=section.optString("title");
         MaterialCardView container=new MaterialCardView(context);
         container.setCardBackgroundColor(card);
@@ -1074,7 +1074,14 @@ final class Dashboard {
         container.addView(panel,FILL,WRAP);
         gap(parent,14);
         parent.addView(container,FILL,WRAP);
-        TextView heading=label(name,19,ink,true);
+        TextView heading=canFocus ?
+            button(name+"  ›",0,surface,accent,()->{ query=""; request("detailFocus",id); }) :
+            label(name,19,ink,true);
+        if(canFocus) {
+            heading.setContentDescription("Abrir relatório: "+name);
+            heading.setMinHeight(dp(48));
+            heading.setSingleLine(false);
+        }
         heading.setAccessibilityHeading(true);
         panel.addView(heading);
         panel.addView(label(section.optString("date"),13,muted,false));

@@ -198,9 +198,11 @@ exports.create = function (session, publish) {
         if (!current) return;
         // Subtable IDs are scoped to the old date and segment.
         var root = history[0] || current;
+        var focus = current.focused ? current : history.find(function (page) { return page.focused; });
         suspend();
         history = [];
-        current = root;
+        current = focus || root;
+        if (focus) history.push(root);
         root.items.forEach(function (item) { reload(item, item.view.metric); });
         pump();
     }
@@ -231,7 +233,12 @@ exports.create = function (session, publish) {
                 if (!view.graph || !key) return false;
                 return graphs.action(view, name, key);
             }
-            if (name === 'detailLess' && parts.length === 1 && view.expanded && !item.pending) {
+            if (name === 'detailFocus' && parts.length === 1 && current.items.length > 1) {
+                // Share the section with its category so Back keeps metric and page changes.
+                history.push(current);
+                suspend();
+                current = {title: view.title, items: [item], focused: true};
+            } else if (name === 'detailLess' && parts.length === 1 && view.expanded && !item.pending) {
                 view.rows = view.rows.slice(0, PAGE);
                 view.more = true;
                 view.expanded = false;
@@ -269,5 +276,10 @@ exports.create = function (session, publish) {
         close();
         graphs.dispose();
     }
-    return {open: open, action: action, close: close, dispose: dispose};
+    function focusedModel() {
+        if (!current) return null;
+        var focus = current.focused ? current : history.find(function (page) { return page.focused; });
+        return focus ? focus.items[0].model : null;
+    }
+    return {focusedModel: focusedModel, open: open, action: action, close: close, dispose: dispose};
 };
