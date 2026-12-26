@@ -72,6 +72,30 @@ exports.create = function (session, publish) {
         }
     }
 
+    // Resolve known Matomo asset names locally. Never forward a logo URL to a view.
+    function decorate(row, model) {
+        var logo = model.getLogo && model.getLogo();
+        if (typeof logo !== 'string' || logo.length > 150) return;
+        var match = /^plugins\/Morpheus\/icons\/dist\/(flags|devices|browsers|os|brand)\/([a-z0-9_-]+)\.png$/i.exec(logo);
+        if (!match) return;
+        var family = match[1].toLowerCase(), code = match[2].toLowerCase();
+        if (code === 'unknown' || code === 'xx' || code === 'zz') return;
+        if (family === 'flags') {
+            if (/^[a-z]{2}$/.test(code)) {
+                row.flag = String.fromCodePoint(127462 + code.charCodeAt(0) - 97,
+                    127462 + code.charCodeAt(1) - 97);
+            }
+        } else if (family === 'devices') {
+            if (['desktop', 'tablet', 'smartphone', 'feature_phone', 'phablet'].indexOf(code) >= 0) {
+                row.symbol = code === 'desktop' || code === 'tablet' ? code : 'phone';
+            }
+        } else if (family === 'browsers') {
+            row.symbol = 'browser';
+        } else {
+            row.symbol = 'system';
+        }
+    }
+
     function readPage(item, collection) {
         var view = item.view;
         var columns = collection.getMetrics();
@@ -90,6 +114,7 @@ exports.create = function (session, publish) {
                 title: display(model.getTitle()), value: display(model.getValue()),
                 child: child && /^\d+$/.test(String(child)) ? String(child) : ''
             };
+            if (dimension) decorate(row, model);
             if (!dimension) {
                 var key = model.getSortOrder();
                 if (typeof key === 'string' && /^[a-zA-Z0-9_.-]+$/.test(key) && display(key) === key) {

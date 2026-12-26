@@ -23,11 +23,11 @@ class Collection {
             this.options.error();
         }
     }
-    reply(data, child) {
+    reply(data, child, metadata) {
         this.models = this.parse({
             prettyDate: 'Today', columns: {label: 'Page', visits: 'Visits', hits: 'Hits'},
             metadata: {module: 'Actions', actionToLoadSubTables: 'children'},
-            reportData: data, reportMetadata: [{idsubdatatable: child}]
+            reportData: data, reportMetadata: metadata || [{idsubdatatable: child}]
         }).map(row => new Row(row));
         this.options.success(this);
     }
@@ -248,7 +248,14 @@ reports.open('New', [model]);
 session.emit('accountChanged');
 assert.equal(state, null);
 reports.open('New', [model]);
-latest().reply([{label: 'Page', visits: 1}]);
+const icons = ['flags/br','devices/smartphone','devices/tablet','devices/desktop','browsers/FF','os/IOS',
+    'flags/xx','flags/invalid','devices/unknown','flags/br.png?private','../flags/br'];
+latest().reply(icons.map(() => ({label:'Page',visits:1})), null,
+    icons.map(icon => ({logo:'plugins/Morpheus/icons/dist/'+icon+'.png'})));
+assert.deepEqual(first().rows.map(r => r.flag || r.symbol || ''), [
+    '🇧🇷','phone','tablet','desktop','browser','system','','','','','']);
+assert.ok(first().rows.every(r => r.title === 'Page' && r.value === '1'));
+assert.doesNotMatch(JSON.stringify(state),/Morpheus/);
 reports.action('detailGraph', first().id + '|static');
 reports.action('detailClose');
 assert.equal(state, null);

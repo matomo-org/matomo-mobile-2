@@ -1122,7 +1122,22 @@ final class Dashboard {
                     query="";
                     request("detailChild",id+"|"+child);
                 };
-                line=entry(panel,0,title,null,value,drill);
+                int icon=0;
+                switch(row.optString("symbol")) {
+                    case "browser": icon=R.drawable.mr_globe; break;
+                    case "system": icon=R.drawable.mr_settings2; break;
+                    case "phone": icon=R.drawable.mr_smartphone; break;
+                    case "desktop": icon=R.drawable.mr_monitor; break;
+                    case "tablet": icon=R.drawable.mr_tablet; break;
+                }
+                LinearLayout item=entry(panel,icon,title,null,value,drill);
+                String flag=row.optString("flag");
+                if(!flag.isEmpty()) {
+                    TextView badge=label(flag,19,ink,false);
+                    badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    item.addView(badge,0,new LinearLayout.LayoutParams(dp(36),WRAP));
+                }
+                line=item;
             }
             double n=row.optDouble("chartValue",Double.NaN);
             if(section.optBoolean("chartsEnabled",true) && max>0 && Double.isFinite(n)) {
