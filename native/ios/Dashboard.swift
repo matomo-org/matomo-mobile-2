@@ -68,6 +68,7 @@ private struct ReportDetail: Decodable {
         let chartsEnabled: Bool?
         struct Row: Decodable {
             let title, value, child: String
+            let flag, symbol: String?
             let metricId: String?
             let chartValue: Double?
         }
@@ -513,6 +514,15 @@ private struct ReportCard: View {
 
     func line(_ row: Row) -> some View {
         HStack {
+            if let flag = row.flag {
+                Text(flag).accessibilityHidden(true)
+            } else if let symbol = row.symbol, let icon = [
+                "browser": "globe", "system": "cpu", "tablet": "ipad",
+                "phone": "iphone", "desktop": "desktopcomputer"
+            ][symbol] {
+                Image(systemName: icon).foregroundStyle(.secondary)
+                    .frame(width: 24).accessibilityHidden(true)
+            }
             Text(row.title).multilineTextAlignment(.leading)
             Spacer()
             Text(row.value).monospacedDigit().fontWeight(.semibold)
