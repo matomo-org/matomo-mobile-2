@@ -34,9 +34,49 @@ class Collection {
 }
 globals.exports.definition.extendModel(Row);
 globals.exports.definition.extendCollection(Collection);
+const attachments = [];
+let completeGraph, graphDisposed = 0;
+const choices = [{id: 'visits', title: 'Visits'}, {id: 'hits', title: 'Hits'}];
+const initialGraph = {
+    staticAvailable: true, evolutionAvailable: true, mode: 'static',
+    busy: false, error: false, png: '', metric: 'visits', choices: []
+};
+const reportGraph = {create(owner, notify) {
+    assert.equal(owner, session);
+    let generation = 0;
+    return {
+        attach(view, collection) {
+            attachments.push(collection);
+            view.chartsEnabled = collection.hasDimension();
+            view.graph = {...initialGraph, metric: view.metric, choices: view.chartsEnabled ? [] : choices};
+        },
+        action(view, name, key) {
+            const graph = view.graph;
+            const ticket = ++generation;
+            if (name === 'detailGraphMetric') {
+                if (!graph.choices.some(c => c.id === key)) return false;
+                graph.metric = key;
+                graph.png = '';
+            } else {
+                if (!['static', 'evolution'].includes(key)) return false;
+                Object.assign(graph, {mode: key, busy: true, png: '', error: false});
+                completeGraph = (error = false) => {
+                    if (ticket !== generation) return;
+                    Object.assign(view.graph, {busy: false, error, png: error ? '' : 'aW1hZ2U='});
+                    notify();
+                };
+            }
+            notify();
+            return true;
+        },
+        reset() { generation++; },
+        dispose() { graphDisposed++; }
+    };
+}};
 const provider = {};
 vm.runInNewContext(fs.readFileSync(require.resolve('../app/lib/nativeReports'), 'utf8'), {
     exports: provider, require(name) {
+        if (name === 'reportGraph') return reportGraph;
         assert.equal(name, 'alloy');
         return {createCollection(type) {
             assert.equal(type, 'piwikProcessedReport');
@@ -71,11 +111,17 @@ assert.equal(state.busy, true);
 requests[0].reply([{label: 'https://private@example.org/path?token_auth=fixture-secret', visits: 0}], 9);
 assert.equal(requests.length, 4);
 assert.deepEqual(first(), {
+    chartsEnabled: true, graph: initialGraph,
     id: first().id, title: 'Pages', date: 'Today', metric: 'visits',
     metrics: [{id: 'visits', title: 'Visits'}, {id: 'hits', title: 'Hits'}],
     rows: [{title: 'https://example.org/path', value: '0', child: '9', chartValue: 0}], more: false, error: false
 });
 const id = first().id;
+assert.equal(attachments[0], requests[0]);
+assert.equal(reports.action('detailGraph', id + '|bad'), false);
+assert.equal(reports.action('detailGraph', id + '|static'), true);
+assert.equal(first().graph.busy, true);
+const staleGraph = completeGraph;
 assert.equal(reports.action('detailChild', id + '|99'), false);
 reports.action('detailChild', id + '|9');
 assert.ok(requests.slice(1, 4).every(r => r.aborted));
@@ -89,6 +135,8 @@ const stale = latest();
 reports.action('detailBack');
 const before = updates;
 stale.reply([]);
+staleGraph();
+assert.deepEqual(first().graph, initialGraph);
 assert.equal(updates, before);
 assert.equal(first().id, id);
 requests[5].reply({visits: 0, hits: 8});
@@ -96,13 +144,33 @@ assert.deepEqual(state.sections[1].metrics, []);
 assert.equal(state.sections[1].rows[1].value, '8');
 requests.slice(6).forEach(r => r.reply([]));
 assert.equal(state.busy, false);
+const summary = state.sections[1].id;
+assert.ok(reports.action('detailGraphMetric', summary + '|hits'));
+assert.equal(state.sections[1].graph.metric, 'hits');
+assert.equal(state.sections[1].metric, 'visits');
+reports.action('detailChild', id + '|9');
+reports.action('detailBack');
+assert.deepEqual(state.sections[1].graph.choices, choices);
+assert.equal(state.sections[1].graph.metric, 'hits');
+reports.action('detailGraph', id + '|evolution');
+completeGraph(true);
+assert.equal(first().graph.error, true);
+reports.action('detailGraph', id + '|evolution');
+completeGraph();
+assert.equal(first().graph.png, 'aW1hZ2U=');
+assert.equal(first().graph.mode, 'evolution');
 assert.equal(reports.action('detailMetric', id + '|unknown'), false);
 reports.action('detailMetric', id + '|hits');
+assert.equal(first().graph, undefined);
+assert.equal(first().chartsEnabled, undefined);
+assert.equal(reports.action('detailGraph', id + '|static'), false);
 assert.equal(latest().options.params.filter_sort_column, 'hits');
 latest().reply(Array.from({length: 41}, (_, n) => ({label: 'Page ' + n, hits: n, visits: 99})));
 assert.equal(first().rows.length, 40);
 assert.equal(first().rows[0].value, '0');
 assert.equal(first().more, true);
+const attached = attachments.length;
+reports.action('detailGraph', id + '|static');
 reports.action('detailMore', id);
 assert.equal(latest().options.params.filter_offset, 40);
 assert.equal(reports.action('detailMore', id), false);
@@ -112,6 +180,11 @@ reports.action('detailRetry');
 assert.equal(latest().options.params.filter_offset, 40);
 latest().reply([{label: 'Page 40', hits: 40}]);
 assert.equal(first().rows.length, 41);
+assert.equal(attachments.length, attached);
+completeGraph();
+assert.equal(first().graph.png, 'aW1hZ2U=');
+session.emit('segmentChanged');
+assert.equal(first().graph, undefined);
 assert.ok(!state.error && !first().more);
 reports.open('New', [model]);
 const old = latest();
@@ -130,9 +203,16 @@ reports.open('New', [model]);
 session.emit('accountChanged');
 assert.equal(state, null);
 reports.open('New', [model]);
+latest().reply([{label: 'Page', visits: 1}]);
+reports.action('detailGraph', first().id + '|static');
 reports.action('detailClose');
 assert.equal(state, null);
+const closed = updates;
 reports.dispose();
+reports.dispose();
+completeGraph();
+assert.equal(updates, closed);
+assert.equal(graphDisposed, 1);
 assert.deepEqual(session.eventNames(), []);
 reports.open('Ignored', [model]);
 assert.equal(state, null);

@@ -77,7 +77,12 @@ final class Dashboard {
             JSONObject next=payload.optJSONObject("detail");
             boolean reset=report==null || next==null || !next.optString("title").equals(report.optString("title"));
             if(reset) query="";
+            if(reset) {
+                graphCache.evictAll();
+                if(viewer!=null) { viewer.dialog.dismiss(); viewer=null; }
+            }
             report=next;
+            if(viewer!=null) viewer.update();
             draw(reset);
             return;
         }
@@ -112,9 +117,11 @@ final class Dashboard {
         if(report==null) draw(false);
     }
     void dismiss() {
+        if(viewer!=null) viewer.dialog.dismiss();
+        graphCache.evictAll();
         if(popup!=null) popup.dismiss();
         if(window!=null) window.dismiss();
-        data=liveData=null;
+        report=data=liveData=null;
     }
     void show() {
         setup();
@@ -566,6 +573,251 @@ final class Dashboard {
         choose("Métrica",labels,selected,index->request("detailMetric",
             section.optString("id")+"|"+metrics.optJSONObject(index).optString("id")));
     }
+    GraphViewer viewer;
+    final android.util.LruCache<String,Bitmap> graphCache=new android.util.LruCache<>(2);
+
+    Bitmap graphBitmap(JSONObject graph) {
+        if(graph.optBoolean("busy") || graph.optBoolean("error")) return null;
+        String png=graph.optString("png","");
+        if(png.isEmpty() || png.length()>1048576) return null;
+        Bitmap cached=graphCache.get(png);
+        if(cached!=null) return cached;
+        try {
+            byte[] bytes=android.util.Base64.decode(png,android.util.Base64.DEFAULT);
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            if(!"image/png".equals(options.outMimeType) || options.outWidth<=0 || options.outHeight<=0
+                || options.outWidth>16384 || options.outHeight>16384) return null;
+            options.inJustDecodeBounds=false;
+            options.inSampleSize=1;
+            while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>2048)
+                options.inSampleSize*=2;
+            Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            if(bitmap!=null) graphCache.put(png,bitmap);
+            return bitmap;
+        } catch(IllegalArgumentException ignored) { return null; }
+    }
+    String graphMode(JSONObject graph) {
+        return graph.optBoolean("evolutionAvailable") &&
+            (!graph.optBoolean("staticAvailable") || "evolution".equals(graph.optString("mode")))
+            ?"evolution":"static";
+    }
+    String graphName(String mode) {
+        return "static".equals(mode)?"Gráfico estático":"Evolução";
+    }
+    String graphMetric(JSONObject section) {
+        JSONObject graph=section.optJSONObject("graph");
+        String id=graph.optString("metric","");
+        JSONArray choices=graph.optJSONArray("choices");
+        if(choices==null || choices.length()==0) {
+            choices=section.optJSONArray("metrics");
+            if(id.isEmpty()) id=section.optString("metric");
+        }
+        for(int i=0;i<choices.length();i++) {
+            JSONObject choice=choices.optJSONObject(i);
+            if(id.equals(choice.optString("id"))) return choice.optString("title");
+        }
+        return id;
+    }
+    String graphLabel(JSONObject section) {
+        return graphName(graphMode(section.optJSONObject("graph")))+", "+section.optString("title")+
+            ", "+graphMetric(section)+", "+section.optString("date");
+    }
+    void graphChoices(JSONObject section) {
+        JSONObject graph=section.optJSONObject("graph");
+        JSONArray choices=graph.optJSONArray("choices");
+        String[] labels=new String[choices.length()];
+        int selected=-1;
+        for(int i=0;i<labels.length;i++) {
+            JSONObject choice=choices.optJSONObject(i);
+            labels[i]=choice.optString("title");
+            if(choice.optString("id").equals(graph.optString("metric"))) selected=i;
+        }
+        choose("Métrica do gráfico",labels,selected,index->request("detailGraphMetric",
+            section.optString("id")+"|"+choices.optJSONObject(index).optString("id")));
+    }
+    void graphControls(LinearLayout controls,JSONObject section,Bitmap bitmap,boolean busy) {
+        JSONObject graph=section.optJSONObject("graph");
+        String prefix=section.optString("id")+"|", mode=graphMode(graph);
+        boolean loading=graph.optBoolean("busy");
+        boolean error=graph.optBoolean("error") || (bitmap==null && !graph.optString("png","").isEmpty());
+        if(loading || error) {
+            TextView status=label(loading?"Carregando gráfico…":"Gráfico indisponível",14,ink,true);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            controls.addView(status);
+        }
+        if(loading || busy) return;
+        if(bitmap==null) controls.addView(button(error?"Tentar novamente":"Carregar gráfico",0,surface,accent,
+            ()->request("detailGraph",prefix+mode)));
+        if(graph.optBoolean("staticAvailable") && graph.optBoolean("evolutionAvailable")) {
+            String other="static".equals(mode)?"evolution":"static";
+            controls.addView(button("Ver "+graphName(other).toLowerCase(LOCALE),0,surface,accent,
+                ()->request("detailGraph",prefix+other)));
+        }
+        JSONArray choices=graph.optJSONArray("choices");
+        if(choices!=null && choices.length()>0)
+            controls.addView(button("Métrica: "+graphMetric(section),0,surface,accent,()->graphChoices(section)));
+    }
+    void inlineGraph(LinearLayout panel,JSONObject section,boolean busy) {
+        JSONObject graph=section.optJSONObject("graph");
+        if(graph==null || !(graph.optBoolean("staticAvailable") || graph.optBoolean("evolutionAvailable"))) return;
+        Bitmap bitmap=graphBitmap(graph);
+        panel.addView(label(graphName(graphMode(graph)),15,ink,true));
+        graphControls(panel,section,bitmap,busy);
+        if(bitmap==null) return;
+        ImageView image=new ImageView(context);
+        image.setImageBitmap(bitmap);
+        image.setBackgroundColor(Color.WHITE);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setAdjustViewBounds(true);
+        image.setMaxHeight(dp(300));
+        image.setContentDescription(graphLabel(section)+". Abrir em tela cheia");
+        press(image,()->{
+            if(viewer==null) {
+                viewer=new GraphViewer(section.optString("id"));
+                viewer.update();
+            }
+        });
+        panel.addView(image,FILL,WRAP);
+        gap(panel,8);
+    }
+
+    final class GraphViewer {
+        final String id;
+        final Dialog dialog=new Dialog(context,R.style.ReportsSurface);
+        final ZoomImage image=new ZoomImage();
+        final LinearLayout root=vertical(), controls=horizontal();
+        final HorizontalScrollView strip=new HorizontalScrollView(context);
+        final TextView caption=label("",14,ink,true);
+        GraphViewer(String id) {
+            this.id=id;
+            dialog.setOwnerActivity(host);
+            Window w=dialog.getWindow();
+            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            w.setBackgroundDrawable(new ColorDrawable(base));
+            w.setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v,insets)->{
+                Insets area=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(area.left,area.top,area.right,area.bottom);
+                return WindowInsets.CONSUMED;
+            });
+            strip.addView(controls,WRAP,WRAP);
+            root.addView(caption,FILL,WRAP);
+            root.addView(image,new LinearLayout.LayoutParams(FILL,0,1));
+            root.addView(strip,FILL,WRAP);
+            image.setOnClickListener(v->toggle(strip.getVisibility()!=View.VISIBLE));
+            dialog.setContentView(root);
+            dialog.setOnDismissListener(d->{
+                image.setImageDrawable(null);
+                if(viewer==this) viewer=null;
+            });
+        }
+        void toggle(boolean visible) {
+            strip.setVisibility(visible?View.VISIBLE:View.GONE);
+            caption.setVisibility(strip.getVisibility());
+        }
+        void update() {
+            JSONArray sections=report==null?null:report.optJSONArray("sections");
+            JSONObject section=null;
+            for(int i=0;sections!=null && i<sections.length();i++) {
+                JSONObject item=sections.optJSONObject(i);
+                if(id.equals(item.optString("id"))) { section=item; break; }
+            }
+            JSONObject graph=section==null || section.optBoolean("error")?null:section.optJSONObject("graph");
+            if(graph==null || !(graph.optBoolean("staticAvailable") || graph.optBoolean("evolutionAvailable"))) {
+                dialog.dismiss();
+                viewer=null;
+                return;
+            }
+            Bitmap bitmap=graphBitmap(graph);
+            if(image.bitmap!=bitmap) image.display(bitmap);
+            if(bitmap==null) toggle(true);
+            caption.setText(graphLabel(section));
+            image.setContentDescription(graphLabel(section)+". Toque para mostrar ou ocultar controles");
+            controls.removeAllViews();
+            controls.addView(button("Fechar",0,surface,ink,dialog::dismiss));
+            if(bitmap!=null) {
+                controls.addView(button("Ampliar",0,surface,accent,()->image.zoom(1.5f)));
+                controls.addView(button("Reduzir",0,surface,accent,()->image.zoom(1/1.5f)));
+                controls.addView(button("Girar",0,surface,accent,image::rotateGraph));
+            }
+            graphControls(controls,section,bitmap,report.optBoolean("busy"));
+            if(!dialog.isShowing()) {
+                dialog.show();
+                dialog.getWindow().setLayout(FILL,FILL);
+            }
+        }
+    }
+
+    final class ZoomImage extends ImageView {
+        Bitmap bitmap;
+        float scale=1, xOffset, yOffset;
+        int angle;
+        final ScaleGestureDetector pinch;
+        final GestureDetector gestures;
+        ZoomImage() {
+            super(Dashboard.this.context);
+            setScaleType(ScaleType.MATRIX);
+            setBackgroundColor(Color.WHITE);
+            setFocusable(true);
+            pinch=new ScaleGestureDetector(getContext(),new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector detector) {
+                    zoom(detector.getScaleFactor());
+                    return true;
+                }
+            });
+            gestures=new GestureDetector(getContext(),new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onSingleTapUp(MotionEvent e) { return performClick(); }
+                @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
+                    if(!pinch.isInProgress()) { xOffset-=dx; yOffset-=dy; fit(); }
+                    return true;
+                }
+            });
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            pinch.onTouchEvent(event);
+            gestures.onTouchEvent(event);
+            return true;
+        }
+        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {
+            super.onSizeChanged(w,h,oldW,oldH);
+            fit();
+        }
+        void display(Bitmap next) {
+            bitmap=next;
+            setImageBitmap(next);
+            scale=1;
+            xOffset=yOffset=0;
+            fit();
+        }
+        void rotateGraph() {
+            angle=(angle+90)%360;
+            xOffset=yOffset=0;
+            fit();
+        }
+        void zoom(float factor) {
+            scale=Math.max(1,Math.min(8,scale*factor));
+            fit();
+        }
+        void fit() {
+            if(bitmap==null || getWidth()==0 || getHeight()==0) return;
+            float w=getDrawable().getIntrinsicWidth(), h=getDrawable().getIntrinsicHeight();
+            boolean sideways=angle%180!=0;
+            float width=sideways?h:w, height=sideways?w:h;
+            float ratio=scale*Math.min(getWidth()/width,getHeight()/height);
+            float dx=Math.max(0,(width*ratio-getWidth())/2), dy=Math.max(0,(height*ratio-getHeight())/2);
+            xOffset=Math.min(dx,Math.max(-dx,xOffset));
+            yOffset=Math.min(dy,Math.max(-dy,yOffset));
+            Matrix matrix=new Matrix();
+            matrix.setTranslate(-w/2,-h/2);
+            matrix.postRotate(angle);
+            matrix.postScale(ratio,ratio);
+            matrix.postTranslate(getWidth()/2f+xOffset,getHeight()/2f+yOffset);
+            setImageMatrix(matrix);
+        }
+    }
     void renderSection(LinearLayout parent,JSONObject section,String term,boolean busy) {
         String id=section.optString("id"), name=section.optString("title");
         MaterialCardView container=new MaterialCardView(context);
@@ -594,6 +846,7 @@ final class Dashboard {
             entry(panel,0,"Métrica",current,null,()->pickMetric(section));
         else if(!current.isEmpty()) panel.addView(label(current,15,accent,true));
         if(section.optBoolean("error")) retry(panel,busy);
+        else inlineGraph(panel,section,busy);
         JSONArray rows=section.optJSONArray("rows");
         double max=0;
         for(int i=0;i<rows.length();i++) {
@@ -612,7 +865,7 @@ final class Dashboard {
             };
             LinearLayout line=entry(panel,0,title,null,value,drill);
             double n=row.optDouble("chartValue",Double.NaN);
-            if(max>0 && Double.isFinite(n)) {
+            if(section.optBoolean("chartsEnabled",true) && max>0 && Double.isFinite(n)) {
                 LinearProgressIndicator bar=new LinearProgressIndicator(context);
                 bar.setIndicatorColor(accent);
                 bar.setTrackColor(surface);

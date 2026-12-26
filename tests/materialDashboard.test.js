@@ -343,3 +343,46 @@ test('a provider closing on a changed session clears the previous native report'
     assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),detail:null});
     assert.ok(p.disposed);
 });
+
+test('graphs load only on demand, route mode and summary choices and ignore stale sessions',()=>{
+    const d=reportDashboard(), p=d.providers[0];
+    const graph={staticAvailable:true,evolutionAvailable:true,mode:'static',busy:false,error:false,
+        metric:'visits',choices:[{id:'visits',title:'Visits'}]};
+    const publish=()=>p.publish({title:'One',busy:false,error:false,canBack:false,
+        sections:[{id:'s1',chartsEnabled:false,graph}]});
+    publish();
+    assert.deepEqual(p.actions,[]);
+    assert.equal(d.sent.at(-1).payload.detail.sections[0].graph.png,undefined);
+    d.route('detailGraph','s1|static');
+    graph.busy=true;
+    publish();
+    graph.busy=false;
+    graph.error=true;
+    publish();
+    d.route('detailGraph','s1|static');
+    d.route('detailGraph','s1|evolution');
+    d.route('detailGraphMetric','s1|visits');
+    graph.mode='evolution';
+    graph.error=false;
+    graph.png='iVBORw0KGgo=';
+    publish();
+    assert.deepEqual(d.sent.at(-1).payload.detail.sections[0],{id:'s1',chartsEnabled:false,graph});
+    d.session.setWebsite({});
+    const count=d.sent.length;
+    d.route('detailGraph','s1|static');
+    d.route('detailGraphMetric','s1|other');
+    publish();
+    assert.equal(d.sent.length,count);
+    assert.deepEqual(p.actions,[['detailGraph','s1|static'],['detailGraph','s1|static'],
+        ['detailGraph','s1|evolution'],['detailGraphMetric','s1|visits']]);
+});
+
+test('Android graph viewer uses secure native controls and honors optional chart flags',()=>{
+    const java=fs.readFileSync('app/platform/android/java/org/piwik/mobile2/dashboard/Dashboard.java','utf8');
+    const graph=java.split('Bitmap graphBitmap(')[1].split('void renderSection(')[0];
+    for(const feature of ['FLAG_SECURE','ScaleGestureDetector','onSizeChanged','rotateGraph',
+        'setContentDescription','detailGraphMetric','detailGraph','choose(','image/png'])
+        assert.ok(graph.includes(feature),feature);
+    assert.ok(java.includes('section.optBoolean("chartsEnabled",true) && max>0'));
+    assert.doesNotMatch(graph,/Log[.]|System[.]out|WebView/);
+});

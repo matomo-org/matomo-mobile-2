@@ -330,6 +330,8 @@ exports.open = function (site, account, legacy) {
         case 'detailClose':
         case 'detailBack':
         case 'detailRetry':
+        case 'detailGraph':
+        case 'detailGraphMetric':
         case 'detailMetric':
         case 'detailChild':
         case 'detailMore': detailAction(e.action,e.value); break;
