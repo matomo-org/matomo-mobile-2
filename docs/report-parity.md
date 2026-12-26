@@ -11,7 +11,7 @@ At the inspected revisions, both native catalogs delegate report detail to Titan
 
 ## Work in progress
 
-Both platforms use `app/lib/nativeReports.js`, dashboard routing and native action names for all nine detail events. The provider requests one extra row and offsets by the number already loaded. Check pagination against classic Show All, especially when a search matches only later pages. These concurrent edits postdate the baseline tests. Presence of event names alone does not verify interaction or rendering.
+Both platforms use `app/lib/nativeReports.js`, dashboard routing and native action names for all nine detail events. The provider requests one extra row and offsets by the number already loaded. Check pagination against classic Show All, especially when a search matches only later pages. See the offline checks and device checklist below.
 
 ## Classic behavior to preserve
 
@@ -29,7 +29,7 @@ Controller names below refer to `app/controllers/*.js`. Use the site's report me
 
 In `graph.js`, tapping the image toggles the detail icon and switch controls. The icon opens `graph_detail.js`. The enlarged image requests a metric title and legend, adapts to orientation and lets the user toggle controls by tapping. `graph_switcher.js` remembers the static or evolution preference and falls back to the available image. Android hides the switcher when switching is unavailable. iOS removes the unavailable switch item and keeps a close control in detail.
 
-The proposed rows carry display strings. They supply neither a dedicated time series nor server graph metadata. A chart of ranked rows cannot establish evolution parity. Keep the original controller available through Advanced until the following checks pass.
+Local bars compare rows for the selected metric. The native viewer loads actual Matomo ImageGraph PNGs on demand for static and evolution modes. Only the selected graph is retained in the display payload, capped at 180000 bytes before encoding. Switching graphs clears the previous image. Server metadata, session credentials and request URLs stay in Alloy. The Advanced route remains available while device checks are pending.
 
 - [ ] Compare graphs disabled, missing, failed, static only, evolution only and both available. Keep the table usable in every case.
 - [ ] Check switching inline and enlarged, saved preference on reopen, metric and filter changes, rotation, dismissal and return to the same report.
@@ -68,3 +68,14 @@ The bundled Node test runner passed the following baseline checks with synthetic
 | iOS | `ios/dashboard.js`, `ios/reports.js`, `reportDefaults.test.js` | 3 passed |
 
 These checks cover existing JavaScript behavior. Native detail rendering, authenticated comparisons, filter synchronization, graph gestures and device accessibility remain unverified. No build, installation or network access was used.
+
+### Native graph checks
+
+Run `node --test tests/reportGraph.test.js tests/nativeReports.test.js tests/reportPipeline.test.js`.
+The offline tests use a simulated image transport. They exercise mode selection,
+single-mode fallback, disabled graphs, preserving the server date range, segment
+and metric, stale callbacks, invalid responses and cancellation. They do not
+verify an authenticated server response or visual rendering. On a test device,
+compare the graph with the same metric and period in Matomo, then expand, zoom,
+rotate, switch modes and return to the table. Check the account switch during
+loading and confirm no previous image survives.

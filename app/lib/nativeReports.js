@@ -6,6 +6,8 @@ var CONCURRENCY = 3;
 exports.create = function (session, publish) {
     var current = null, history = [], serial = 0, disposed = false;
 
+    var graphs = require('reportGraph').create(session, emit);
+
     // Only projected scalar display fields leave JS. Never serialize a model,
     // API error, request, or report metadata into the dashboard.
     function display(value) {
@@ -35,6 +37,7 @@ exports.create = function (session, publish) {
     }
 
     function emit() {
+        if (!current || disposed) return;
         var sections = current.items.map(function (item) { return item.view; });
         publish({
             title: current.title,
@@ -52,10 +55,21 @@ exports.create = function (session, publish) {
         if (request) request.abortRunningRequests();
     }
 
+    function resetGraphs(page) {
+        graphs.reset();
+        page.items.forEach(function (item) {
+            // Keep graph options for Back, but never retain an in-flight load.
+            if (item.view.graph) item.view.graph.busy = false;
+        });
+    }
+
     function suspend() {
         var previous = current;
         current = null;
-        if (previous) previous.items.forEach(cancel);
+        if (previous) {
+            resetGraphs(previous);
+            previous.items.forEach(cancel);
+        }
     }
 
     function readPage(item, collection) {
@@ -87,10 +101,12 @@ exports.create = function (session, publish) {
                 if (isFinite(number)) row.chartValue = number;
             });
         }
-        item.view = Object.assign({}, view, {
+        var firstPage = view.rows.length === 0;
+        Object.assign(view, {
             date: display(collection.getReportDate()), metrics: metrics,
             rows: view.rows.concat(rows), more: dimension && models.length > PAGE
         });
+        if (firstPage) graphs.attach(view, collection);
     }
 
     function load(item) {
@@ -101,7 +117,7 @@ exports.create = function (session, publish) {
             item.request = null;
             item.pending = false;
             if (success && request.columns != null) readPage(item, request);
-            else item.view = Object.assign({}, item.view, {error: true});
+            else item.view.error = true;
             pump();
         }
 
@@ -159,9 +175,15 @@ exports.create = function (session, publish) {
     function reload(item, metric) {
         cancel(item);
         item.pending = true;
-        item.view = Object.assign({}, item.view, {error: false}, metric ? {
-            metric: metric, rows: [], more: false, date: ''
-        } : {});
+        if (metric !== undefined) {
+            // A replacement first page must not inherit graph data or chart flags.
+            item.view = {
+                id: item.view.id, title: item.view.title, date: '', metric: metric,
+                metrics: item.view.metrics, rows: [], more: false, error: false
+            };
+        } else {
+            item.view.error = false;
+        }
     }
 
     function refresh() {
@@ -197,10 +219,15 @@ exports.create = function (session, publish) {
             var item = current.items.find(function (s) { return s.view.id === parts[0]; });
             if (!item || parts.length > 2) return false;
             var view = item.view, key = parts[1];
+            if (name === 'detailGraph' || name === 'detailGraphMetric') {
+                if (!view.graph || !key) return false;
+                return graphs.action(view, name, key);
+            }
             if (name === 'detailMore' && parts.length === 1 && view.more && !item.pending) {
                 reload(item);
             } else if (name === 'detailMetric' && key !== view.metric &&
                        view.metrics.some(function (m) { return m.id === key; })) {
+                resetGraphs(current);
                 reload(item, key);
             } else if (name === 'detailChild' && key) {
                 var row = view.rows.find(function (r) { return r.child === key; });
@@ -219,12 +246,14 @@ exports.create = function (session, publish) {
     session.on('reportDateChanged', refresh);
     session.on('segmentChanged', refresh);
     function dispose() {
+        if (disposed) return;
         disposed = true;
         session.off('websiteChanged', close);
         session.off('accountChanged', close);
         session.off('reportDateChanged', refresh);
         session.off('segmentChanged', refresh);
         close();
+        graphs.dispose();
     }
     return {open: open, action: action, close: close, dispose: dispose};
 };

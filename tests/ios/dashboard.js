@@ -17,7 +17,25 @@ function tick() {
 }
 const win = {add() {}, addEventListener(name, fn) { handlers[name] = fn; }};
 const detailListeners = {}, pages = [], filters = [];
+const graphActions = [];
 const native = {exports: {}, require(name) {
+    if (name === 'reportGraph') return {create(current, emit) {
+        return {
+            reset() {}, dispose() {},
+            attach(view) {
+                view.chartsEnabled = false;
+                view.graph = {staticAvailable:true, evolutionAvailable:true, busy:false, error:false,
+                    mode:'static', metric:'visits', choices:[{id:'visits',title:'Visits'},{id:'hits',title:'Hits'}]};
+            },
+            action(view, name, key) {
+                graphActions.push([name, view.id+'|'+key]);
+                if (name === 'detailGraph') view.graph.mode = key;
+                else view.graph.metric = key;
+                emit();
+                return true;
+            }
+        };
+    }};
     assert.equal(name, 'alloy');
     return {createCollection(name) {
         assert.equal(name, 'piwikProcessedReport');
@@ -221,6 +239,18 @@ pages.at(-1).options.success();
 assert.ok(!detail().error);
 const section = detail().sections[0];
 assert.ok(section.more);
+assert.deepEqual(graphActions, []);
+act('detailGraph', section.id+'|static');
+act('detailGraph', section.id+'|evolution');
+act('detailGraphMetric', section.id+'|hits');
+assert.deepEqual(graphActions, [
+    ['detailGraph', section.id+'|static'],
+    ['detailGraph', section.id+'|evolution'],
+    ['detailGraphMetric', section.id+'|hits']
+]);
+assert.equal(detail().sections[0].graph.mode, 'evolution');
+assert.equal(detail().sections[0].graph.metric, 'hits');
+assert.equal(detail().sections[0].chartsEnabled, false);
 act('detailMore',section.id);
 assert.equal(pages.at(-1).options.params.filter_offset,40);
 pages.at(-1).options.success();
@@ -267,6 +297,8 @@ assert.ok(pages.at(-1).request.aborted);
 pages.at(-1).options.success();
 assert.equal(detail(),null);
 assert.deepEqual(detailListeners,{});
+act('detailGraph', section.id+'|static');
+assert.equal(graphActions.length,3);
 assert.ok(!JSON.stringify(sent).includes('never-bridge-this'));
 act('report',group.items[0].id);
 assert.equal(opens,count);
@@ -352,6 +384,15 @@ for (const name of ['Close','Back','Retry','Metric','Child','More','Date','Segme
     assert.ok(dashboard.includes('"detail' + name + '"'));
 }
 assert.ok(dashboard.includes('.accessibilityValue(Text(row.value))'));
+const viewer = dashboard.slice(dashboard.indexOf('private struct ReportGraph:'), dashboard.indexOf('private struct ReportPage:'));
+for (const fragment of ['"detailGraph", section.id + "|" + value', '"detailGraphMetric", section.id + "|" + choice',
+    'Data(base64Encoded:', 'UIImage(data:', 'MagnifyGesture()', '.rotationEffect(', '.onTapGesture',
+    '.accessibilityLabel(', 'Picker("Graph type"', 'Picker("Graph metric"', 'Button("Close"', 'Retry graph']) {
+    assert.ok(viewer.includes(fragment), fragment);
+}
+assert.doesNotMatch(viewer, /\.sheet\(|\.fullScreenCover\(|print\(/);
+assert.ok(dashboard.includes('if section.chartsEnabled != false { chart(rows) }'));
+assert.ok(dashboard.includes('let graph: Graph?'));
 const preferencesView = dashboard.slice(dashboard.indexOf('var more: some View'),dashboard.indexOf('func sheet('));
 for (const label of ['Live refresh interval','Start screen','Appearance']) {
     assert.ok(preferencesView.includes('Picker("' + label + '"'));

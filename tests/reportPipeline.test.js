@@ -15,6 +15,7 @@ test('processed reports reach native cards with their site, segment and nested r
     const Page=def.extendCollection(function Page(){});
     const requests=[];
     const Alloy={createCollection(name){
+        if(name==="AppSettings") return {settings:()=>({areGraphsEnabled:()=>true,preferEvolutionGraphs:()=>false})};
         assert.equal(name,'piwikProcessedReport');
         const page=new Page();
         page.abortRunningRequests=()=>{};
@@ -25,7 +26,9 @@ test('processed reports reach native cards with their site, segment and nested r
         }});
         return page;
     }};
-    const bridge={exports:{},require:name=>{assert.equal(name,'alloy'); return Alloy;}};
+    const graph={exports:{},require:()=>Alloy};
+    vm.runInNewContext(source("lib/reportGraph"),graph);
+    const bridge={exports:{},require:name=>name==="reportGraph" ? graph.exports : Alloy};
     vm.runInNewContext(source('lib/nativeReports'),bridge);
     const segment={}, account={get:()=>null},site={id:12};
     const session=Object.assign(new EventEmitter(),{getAccount:()=>account,getWebsite:()=>site,

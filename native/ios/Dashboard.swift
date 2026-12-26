@@ -57,6 +57,14 @@ private struct CatalogGroup: Decodable, Identifiable {
 private struct ReportDetail: Decodable {
     struct Section: Decodable, Identifiable {
         struct Metric: Decodable, Identifiable { let id, title: String }
+        struct Graph: Decodable {
+            let staticAvailable, evolutionAvailable, busy, error: Bool
+            let mode, metric: String
+            let png: String?
+            let choices: [Metric]
+        }
+        let graph: Graph?
+        let chartsEnabled: Bool?
         struct Row: Decodable {
             let title, value, child: String
             let chartValue: Double?
@@ -175,8 +183,141 @@ private enum Panel: Identifiable {
 }
 
 @available(iOS 17.0, *)
+private struct ReportGraph: View {
+    let section: ReportDetail.Section
+    let graph: ReportDetail.Section.Graph
+    let fullscreen: Bool
+    let busy: Bool
+    let action: (String, String) -> Void
+    let toggle: () -> Void
+    @State private var controls = true
+    @State private var rotated = false
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+    @State private var image: UIImage?
+
+    private var mode: String {
+        if !graph.staticAvailable { return "evolution" }
+        return graph.evolutionAvailable ? graph.mode : "static"
+    }
+
+    private var label: String {
+        let metric = graph.choices.first { $0.id == graph.metric }?.title
+            ?? section.metrics.first { $0.id == section.metric }?.title ?? graph.metric
+        return [section.title, section.date, mode == "static" ? "Static graph" : "Evolution graph", metric]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    private func load(_ value: String) {
+        action("detailGraph", section.id + "|" + value)
+    }
+
+    var body: some View {
+        if fullscreen {
+            VStack(spacing: 0) {
+                if controls || graph.busy || graph.error || image == nil {
+                    HStack {
+                        Text(section.title).font(.headline).lineLimit(1)
+                        Spacer()
+                        Button("Close", action: toggle).frame(minHeight: 44)
+                    }.padding(.horizontal)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            selectors
+                            Button("Rotate", systemImage: "rotate.right") { rotated.toggle() }
+                            Button("Zoom out", systemImage: "minus.magnifyingglass") { zoom = max(1, zoom / 2) }
+                            Button("Zoom in", systemImage: "plus.magnifyingglass") { zoom = min(6, zoom * 2) }
+                        }.buttonStyle(.bordered).padding(.horizontal).frame(minHeight: 44)
+                    }
+                }
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.background(Color(uiColor: .systemBackground).ignoresSafeArea())
+                .accessibilityAddTraits(.isModal)
+        } else {
+            VStack(alignment: .leading) {
+                selectors
+                content
+            }
+        }
+    }
+
+    @ViewBuilder private var selectors: some View {
+        Group {
+            if graph.staticAvailable && graph.evolutionAvailable {
+                Picker("Graph type", selection: Binding(get: { mode }, set: { load($0) })) {
+                    Text("Static").tag("static")
+                    Text("Evolution").tag("evolution")
+                }.pickerStyle(.segmented).frame(minWidth: 190)
+            }
+            if !graph.choices.isEmpty {
+                Picker("Graph metric", selection: Binding(get: { graph.metric }, set: { choice in
+                    action("detailGraphMetric", section.id + "|" + choice)
+                })) {
+                    ForEach(graph.choices) { choice in Text(choice.title).tag(choice.id) }
+                }.pickerStyle(.menu)
+            }
+        }.disabled(busy || graph.busy)
+    }
+
+    private var content: some View {
+        Group {
+            if graph.busy {
+                ProgressView("Loading graph…")
+            } else if graph.error || image == nil {
+                let failed = graph.error || graph.png?.isEmpty == false
+                Button(failed ? "Retry graph" : "Load graph", systemImage: "chart.xyaxis.line") {
+                    load(mode)
+                }.disabled(busy).frame(minHeight: 44).accessibilityHint(Text(label))
+            } else if let image {
+                if fullscreen {
+                    viewer(image)
+                } else {
+                    Button(action: toggle) {
+                        VStack {
+                            Image(uiImage: image).resizable().scaledToFit()
+                            Label("Expand graph", systemImage: "arrow.up.left.and.arrow.down.right")
+                        }
+                    }.accessibilityLabel(Text("Expand graph, " + label))
+                }
+            }
+        }.onChange(of: [section.id, section.date, section.metric, graph.metric, mode,
+                        graph.busy || graph.error ? "" : graph.png ?? ""], initial: true) { _, values in
+            controls = true
+            zoom = 1
+            rotated = false
+            image = nil
+            if let png = values.last, !png.isEmpty, let bytes = Data(base64Encoded: png) {
+                image = UIImage(data: bytes)
+            }
+        }
+    }
+
+    private func viewer(_ image: UIImage) -> some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let scale = min(6, max(1, zoom * pinch))
+            ScrollView([.horizontal, .vertical]) {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: (rotated ? size.height : size.width) * scale,
+                           height: (rotated ? size.width : size.height) * scale)
+                    .rotationEffect(.degrees(rotated ? 90 : 0))
+                    .frame(width: size.width * scale, height: size.height * scale)
+                    .contentShape(Rectangle())
+                    .onTapGesture { controls.toggle() }
+                    .accessibilityLabel(Text(label))
+                    .accessibilityAction(named: Text("Toggle controls")) { controls.toggle() }
+                    .accessibilityAction(named: Text("Close graph")) { toggle() }
+            }.simultaneousGesture(MagnifyGesture()
+                .updating($pinch) { value, state, _ in state = value.magnification }
+                .onEnded { zoom = min(6, max(1, zoom * $0.magnification)) })
+        }
+    }
+}
+
+@available(iOS 17.0, *)
 private struct ReportPage: View {
     let detail: ReportDetail
+    let expandGraph: (String) -> Void
     let filterFailed: Bool
     let action: (String, String) -> Void
     @State private var query = ""
@@ -217,7 +358,7 @@ private struct ReportPage: View {
                         Text("No data available")
                     }
                     ForEach(detail.sections) { section in
-                        ReportCard(section: section, query: $query, busy: detail.busy, action: action)
+                        ReportCard(section: section, expandGraph: expandGraph, query: $query, busy: detail.busy, action: action)
                     }
                 }.disabled(detail.busy)
             }.scrollDismissesKeyboard(.immediately)
@@ -231,6 +372,7 @@ private struct ReportPage: View {
 private struct ReportCard: View {
     typealias Row = ReportDetail.Section.Row
     let section: ReportDetail.Section
+    let expandGraph: (String) -> Void
     @Binding var query: String
     let busy: Bool
     let action: (String, String) -> Void
@@ -254,7 +396,11 @@ private struct ReportCard: View {
             if rows.isEmpty && !busy && !section.error {
                 Text(search.isEmpty ? "No data available" : "No matching rows").foregroundStyle(.secondary)
             }
-            chart(rows)
+            if let graph = section.graph, graph.staticAvailable || graph.evolutionAvailable {
+                ReportGraph(section: section, graph: graph, fullscreen: false, busy: busy,
+                            action: action, toggle: { expandGraph(section.id) })
+            }
+            if section.chartsEnabled != false { chart(rows) }
             ForEach(0..<rows.count, id: \.self) { index in
                 let row = rows[index]
                 Divider()
@@ -308,6 +454,13 @@ private struct Dashboard: View {
         let start = model.data.start
         _tab = State(initialValue: start == "live" ? 1 : start == "reports" ? 2 : 0)
     }
+    @State private var graphID: String?
+    private var graphSection: ReportDetail.Section? {
+        guard tab == 2, let graphID else { return nil }
+        return data.detail?.sections.first {
+            $0.id == graphID && ($0.graph?.staticAvailable == true || $0.graph?.evolutionAvailable == true)
+        }
+    }
     @State private var panel: Panel?
     @State private var filteringSites = false
     @State private var siteQuery = ""
@@ -331,13 +484,24 @@ private struct Dashboard: View {
             ForEach(0..<4, id: \.self) { index in
                 Group {
                     if index == 2, let detail = data.detail {
-                        ReportPage(detail: detail, filterFailed: data.filterFailed == true, action: model.action)
+                        ReportPage(detail: detail, expandGraph: { graphID = $0 }, filterFailed: data.filterFailed == true, action: model.action)
                     } else {
                         page(index)
                     }
                 }.tabItem { Label(labels[index], systemImage: icons[index]) }.tag(index)
             }
         }
+        .allowsHitTesting(graphSection == nil)
+        .accessibilityHidden(graphSection != nil)
+        .overlay {
+            if let section = graphSection, let graph = section.graph {
+                ReportGraph(section: section, graph: graph, fullscreen: true, busy: data.detail?.busy == true,
+                            action: model.action, toggle: { graphID = nil })
+                    .id(section.id)
+                    .accessibilityAction(.escape) { graphID = nil }
+            }
+        }
+        .onChange(of: graphSection?.id) { _, id in if id == nil { graphID = nil } }
         .onAppear { model.action("ready") }
         .onChange(of: tab) { _, new in
             model.action("live", new == 1 ? "1" : "0")
@@ -345,6 +509,7 @@ private struct Dashboard: View {
         }
         .onChange(of: data.catalog?.first?.id) { _, _ in expanded.removeAll() }
         .onChange(of: data.siteRevision) { _, _ in
+            graphID = nil
             panel = nil
             reportQuery = ""
             filteringSites = false
