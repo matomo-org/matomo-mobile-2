@@ -69,6 +69,12 @@ function iOsLayout(rootWindow)
             // Open a website --> The right part of the window is too wide resulting in parts of the app is not visible.
             // If you cannot reproduce it the first time, try it a second or a third time.
             animated = animated && Alloy.isHandheld;
+            if (this.dashboardRoot && !this.getNumRecordedWindows() && win.leftNavButton) {
+                var thisWindow = win;
+                var home = Ti.UI.createButton({title: require('L')('Mobile_NavigationBack')});
+                home.addEventListener("click", function () { rootWindow.closeWindow(thisWindow); });
+                win.leftNavButtons = [home, win.leftNavButton];
+            }
             rootWindow.openWindow(win, {animated : animated});
 
             this.trigger('open', win);

@@ -1,7 +1,7 @@
 "#index": {
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
-    backgroundColor: '#efefef'
+    backgroundColor: '#FFFFFF'
 }
 
 "#image": {
@@ -20,9 +20,12 @@
 
 
 "#showDetailIcon": {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#F47A36',
     image: 'ic_action_fullscreen.png',
-    backgroundSelectedColor: '#FFC700',
-    backgroundFocusedColor: '#FFC700',
+    backgroundSelectedColor: '#F47A36',
+    backgroundFocusedColor: '#F47A36',
     backgroundColor: '#ffffff',
     bottom: 8,
     right: 8,

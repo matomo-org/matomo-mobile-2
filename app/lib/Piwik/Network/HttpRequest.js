@@ -120,11 +120,7 @@ HttpRequest.prototype.onError = function (callback) {
 HttpRequest.prototype.getRequestUrl = function () {
 
     var buildEncodedUrlQuery = require('url').buildEncodedUrlQuery;
-    var requestUrl = buildEncodedUrlQuery(this.parameter || {});
-    
-    console.debug('RequestUrl is ' + requestUrl, 'HttpRequest::handle');
-
-    return requestUrl;
+    return buildEncodedUrlQuery(this.parameter || {});
 };
 
 /**
@@ -205,8 +201,6 @@ HttpRequest.prototype.abort = function () {
  * @param  {Titanium.Network.HTTPClient}  xhr  The used xhr request which contains the received response.
  */
 HttpRequest.prototype.load = function (xhr) {
-
-    console.debug('Received response ' + xhr.responseText, 'HttpRequest::load');
 
     // parse response
     var response;

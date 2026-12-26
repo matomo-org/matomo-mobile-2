@@ -19,6 +19,7 @@ exports.definition = {
             "graphsEnabled":"boolean",
             "preferEvolutionGraphs":"boolean",
             "httpTimeout":"integer",
+            "reportPeriod": "string",
             "reportDate": "string",
             "validateSsl": "boolean"
         },
@@ -104,12 +105,11 @@ exports.definition = {
             },
 
             hasReportDate: function () {
-                return this.getReportDate() && this.getReportPeriod();
+                return require('report/date').isPreset(this.getReportPeriod(), this.getReportDate());
             },
 
             setReportDateAndPeriod: function (period, date) {
-                this.set('reportPeriod', period);
-                this.set('reportDate', date);
+                this.set({reportPeriod: period, reportDate: date});
             }
                         
             // extended functions go here

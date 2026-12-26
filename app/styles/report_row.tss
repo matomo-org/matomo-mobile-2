@@ -10,7 +10,6 @@
     bottom: 16,
 },
 
-
 "#icon": {
     top: 18,
     height: 0,
@@ -19,26 +18,21 @@
     left: 0,
 }
 
-
 "#title": {
+    font: {fontSize: 16},
+    wordWrap: true,
     height: Ti.UI.SIZE,
-    left: 10,
-    right: 95,
-    color: '#7e7e7e',
-    font: {fontSize: 16, fontWeight: 'bold'}
+    left: 16,
+    right: '41%',
+    color: '#10182F',
 },
-
-"#title[platform=ios]": {
-    left: 15,
-},
-
 
 "#value": {
+    font: {fontSize: 17, fontWeight: 'bold'},
+    wordWrap: true,
     height: Ti.UI.SIZE,
-    right: 15,
-    width: 75,
-    font: {fontSize: 16, fontWeight: 'bold'},
-    color: '#191919',
+    right: 16,
+    width: '30%',
+    color: '#007D82',
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
 },
-

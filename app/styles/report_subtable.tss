@@ -5,7 +5,7 @@
 "#index": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     backButtonTitle: L('Mobile_NavigationBack')
 },
 
@@ -13,10 +13,10 @@
     layout: "vertical"
 }
 
-
 "#reportTable": {
+    backgroundColor: '#FFFFFF',
     top: 0,
-    separatorColor: '#e8e8e8'
+    separatorColor: '#DBE3ED'
 },
 
 "#reportTable[platform=ios]": {
@@ -24,14 +24,12 @@
 }
 
 "TableViewRow[platform=ios]": {
-    height: Ti.UI.SIZE
-},
-
-"TableViewRow[platform=ios]": {
+    height: Ti.UI.SIZE,
     selectionStyle: Ti.UI.iOS.TableViewCellSelectionStyle.NONE
 }
 
 ".footerView": {
+    backgroundColor: '#F3F6FA',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
 }
@@ -43,5 +41,3 @@
     height: 19,
     image: 'piwik_logo_light_footer.png'
 }
-
-

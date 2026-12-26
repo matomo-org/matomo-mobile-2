@@ -80,6 +80,11 @@ exports.definition = {
                 }
                 
                 this.on('change:accessUrl', this.completeAccessUrl);
+                if (OS_IOS) {
+                    this.on('destroy change:accessUrl change:tokenAuth change:username change:active', function () {
+                        require('iosWidgets').clear(this);
+                    });
+                }
                 this.on('change:tokenAuth', function (accountModel) {
                     accountModel.resetPassword();
                 });

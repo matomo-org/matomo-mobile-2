@@ -1,21 +1,18 @@
 "#index": {
     height: 336,
-    borderRadius: 5,
-    borderColor: "#d3d3d3",
+    borderRadius: 14,
+    borderColor: "#DBE3ED",
     borderWidth: 1,
-    backgroundColor: 'white',
-    top: 10,
-    left: 10,
-    right: 10
+    backgroundColor: '#FFFFFF',
+    top: 12,
+    left: 12,
+    right: 12
 }
-
-
 
 "#loading": {
     text: '',
-    color: '#7e7e7e',
+    color: '#52637A',
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,
     left: 10,
     right: 10,
 }
-

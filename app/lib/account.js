@@ -45,7 +45,7 @@ function setDefaultReportDateIfNeeded(account)
 
     if (!settings.hasReportDate()) {
         var reportDate = new (require('report/date'));
-        reportDate.setReportDate(account.getDefaultReportDate());
+        reportDate.setReportDate(require('report/date').accountDefault(account.getDefaultReportDate()));
 
         settings.setReportDateAndPeriod(reportDate.getPeriod(), reportDate.getDate());
         settings.save();
@@ -56,7 +56,18 @@ function onAccountSelected(accountModel)
 {
     setDefaultReportDateIfNeeded(accountModel);
 
-    if (accountModel.startWithAllWebsitesDashboard() || !accountModel.entrySiteId()) {
+    var saved = OS_IOS && Alloy.isHandheld && Ti.App.Properties.getString("ios.lastSite." + accountModel.id, "");
+    if (saved && /^\d+$/.test(saved)) {
+        var available = Alloy.createCollection("PiwikWebsitesById");
+        available.fetch({account: accountModel, params: {idSite: Number(saved)},
+            success: function (collection) {
+                var site = collection.entrySite();
+                if (!site || String(site.getSiteId()) !== saved) return openDashboard(accountModel);
+                onSiteSelected({site: site, account: accountModel});
+            },
+            error: function () { openDashboard(accountModel); }
+        });
+    } else if (accountModel.startWithAllWebsitesDashboard() || !accountModel.entrySiteId()) {
         openDashboard(accountModel);
     } else {
         openEntrySite(accountModel);

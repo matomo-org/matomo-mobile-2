@@ -21,7 +21,6 @@ graphSwitcher.on('close', close);
 
 graphSwitcher.on('switch', function () {
     var url = getGraphUrlWithSize(getPictureWidth(), getPictureHeight());
-    console.debug('imageDetailUrlWithSize', url);
     $.graphWidget.loadImage(url);
 });
 
@@ -145,8 +144,6 @@ function getGraphUrlWithSize(width, height) {
  */
 function getImageView(url, width, height) {
 
-    console.debug('matomo graphUrl is ' + url, 'graphdetail::getImageView');
-
     var options = {width: width,
                    height: height,
                    touchEnabled: false,
@@ -165,7 +162,6 @@ function onPostlayout() {
     var pictureHeight    = getPictureHeight();
     var graphUrlWithSize = getGraphUrlWithSize(pictureWidth, pictureHeight);
 
-    console.debug('imageDetailUrlWithSize', graphUrlWithSize);
     $.graphWidget.loadImage(graphUrlWithSize);
 }
 

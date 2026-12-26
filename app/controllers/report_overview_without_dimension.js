@@ -15,6 +15,8 @@ $.piwikProcessedReport = args.processedReport;
 
 $.metric.text = String.format('%s (%s)', '' + $model.getReportName(), '' + $model.getMetricName());
 
+$.footer.accessibilityLabel = L('General_More') + ', ' + $model.getReportName();
+
 function openReport()
 {
     var report = Alloy.createController('report_without_dimension', {report: $model});
@@ -25,7 +27,9 @@ function renderGraph()
 {
     var accountModel = require('session').getAccount();
     if ($.piwikProcessedReport.first()) {
-        $.graphCtrl.update($.piwikProcessedReport, accountModel);
+        $.graphCtrl.update($.piwikProcessedReport, accountModel, {
+            colors: 'F47A36,F47A36,F47A36,F47A36,007D82,10182F,52637A,FFBC85,FFFFFF'
+        });
         $.metric_value.text = $.piwikProcessedReport.first().getValue();
     } else {
         $.graphCtrl.hide();

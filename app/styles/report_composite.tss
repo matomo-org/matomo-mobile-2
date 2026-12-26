@@ -1,5 +1,5 @@
 "#index": {
-    backgroundColor: "#eff0f1",
+    backgroundColor: "#F3F6FA",
     backButtonTitleImage: 'blank.png',
     hidesBackButton: true
 }
@@ -14,8 +14,8 @@
     zIndex: 5
 },
 
-
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -26,8 +26,15 @@
 
 "#content": {
     layout: "vertical",
-    backgroundColor: "#eff0f1",
+    backgroundColor: "#F3F6FA",
     contentHeight: 'auto',
     showVerticalScrollIndicator: true
 }
 
+".reportChooserButton[platform=ios]": {
+    accessibilityLabel: L('Mobile_ChooseReport')
+}
+
+".reportConfiguratorButton[platform=ios]": {
+    accessibilityLabel: L('General_Settings')
+}

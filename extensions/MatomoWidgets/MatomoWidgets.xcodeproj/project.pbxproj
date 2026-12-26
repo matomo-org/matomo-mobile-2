@@ -1,0 +1,52 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+
+/* Begin PBXBuildFile section */
+A00000000000000000000019 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000014 /* Widgets.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+A00000000000000000000009 /* MatomoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MatomoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+A00000000000000000000014 /* Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
+A00000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+A00000000000000000000016 /* MatomoWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MatomoWidgets.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+A00000000000000000000012 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000008 /* MatomoWidgets */, A00000000000000000000004 /* Products */,); sourceTree = "<group>"; };
+A00000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A00000000000000000000009 /* MatomoWidgets.appex */,); name = Products; sourceTree = "<group>"; };
+A00000000000000000000008 /* MatomoWidgets */ = {isa = PBXGroup; children = (A00000000000000000000014 /* Widgets.swift */, A00000000000000000000015 /* Info.plist */, A00000000000000000000016 /* MatomoWidgets.entitlements */,); path = MatomoWidgets; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+A00000000000000000000005 /* MatomoWidgets */ = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000010; buildPhases = (A00000000000000000000011 /* Sources */, A00000000000000000000012 /* Frameworks */, A00000000000000000000013 /* Resources */,); buildRules = (); dependencies = (); name = MatomoWidgets; productName = MatomoWidgets; productReference = A00000000000000000000009 /* MatomoWidgets.appex */; productType = "com.apple.product-type.app-extension"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+A00000000000000000000001 /* Project object */ = {isa = PBXProject; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en,Base,); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000005 /* MatomoWidgets */,); };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+A00000000000000000000013 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+A00000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000019 /* Widgets.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+A00000000000000000000006 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CLANG_ENABLE_MODULES = YES; }; name = Debug; };
+A00000000000000000000007 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; CLANG_ENABLE_MODULES = YES; }; name = Release; };
+A00000000000000000000017 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = MatomoWidgets/MatomoWidgets.entitlements; INFOPLIST_FILE = MatomoWidgets/Info.plist; PRODUCT_NAME = MatomoWidgets; PRODUCT_BUNDLE_IDENTIFIER = org.piwik.mobile2.MatomoWidgets; CURRENT_PROJECT_VERSION = 2.6.0; MARKETING_VERSION = 2.6.0; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SKIP_INSTALL = YES; }; name = Debug; };
+A00000000000000000000018 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = MatomoWidgets/MatomoWidgets.entitlements; INFOPLIST_FILE = MatomoWidgets/Info.plist; PRODUCT_NAME = MatomoWidgets; PRODUCT_BUNDLE_IDENTIFIER = org.piwik.mobile2.MatomoWidgets; CURRENT_PROJECT_VERSION = 2.6.0; MARKETING_VERSION = 2.6.0; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SKIP_INSTALL = YES; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006 /* Debug */, A00000000000000000000007 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000017 /* Debug */, A00000000000000000000018 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+}; rootObject = A00000000000000000000001 /* Project object */; }

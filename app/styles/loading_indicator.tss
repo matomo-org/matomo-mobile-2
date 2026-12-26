@@ -1,4 +1,5 @@
 "#loading": {
+    borderRadius: 12,
     height: Ti.UI.SIZE,
     width: Ti.UI.SIZE,
     visible: true,
@@ -11,6 +12,7 @@
 },
 
 "#loadingLabel": {
+    color: '#52637A',
     top: 16,
     bottom: 16,
     left: 16,

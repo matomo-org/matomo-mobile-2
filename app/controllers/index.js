@@ -41,7 +41,11 @@ function makeValidateSslSettingBackwardsCompatibleForPre2_1_0Users(settings)
 
 (function () {
     var settings = Alloy.createCollection('AppSettings').settings();
-    settings.on('change:reportDate', updateReportDate);
+    settings.on('change', function () {
+        if (settings.hasChanged('reportPeriod') || settings.hasChanged('reportDate')) {
+            updateReportDate();
+        }
+    });
     updateReportDate();
 
     makeValidateSslSettingBackwardsCompatibleForPre2_1_0Users(settings);
@@ -88,6 +92,10 @@ function showEntryScreen(account)
 function openStatistics(siteModel, accountModel)
 {
     require('session').setWebsite(siteModel, accountModel);
+    if (OS_IOS && Alloy.isHandheld && parseInt(Ti.Platform.version, 10) >= 17) {
+        require("iosDashboard").open(Alloy);
+        return;
+    }
 
     if (Alloy.isTablet) {
         Alloy.createController('report_chooser').open();

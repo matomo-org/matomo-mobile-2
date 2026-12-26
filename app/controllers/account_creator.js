@@ -24,6 +24,9 @@ var accountCreatorFooter = Alloy.createController('account_creator_footer', {
 $.loginform.add(loginform.getView());
 $.index.add(accountCreatorFooter.getView());
 
+function theme() { $.index.backgroundColor = Ti.UI.userInterfaceStyle === Ti.UI.USER_INTERFACE_STYLE_DARK ? "#0E1328" : "#FFFFFF"; }
+theme();
+Ti.UI.addEventListener("userinterfacestyle", theme);
 function onOpen()
 {
     require('Piwik/Tracker').trackWindow('Create Account', 'account-create');
@@ -31,6 +34,8 @@ function onOpen()
 
 function onClose()
 {
+    Ti.UI.removeEventListener("userinterfacestyle", theme);
+    loginform.cleanupTheme();
     $.destroy();
     $.off();
 }

@@ -18,7 +18,8 @@ var callbacks = {changeLanguage: changeLanguage,
 
 var margin     = Alloy.isTablet ? 30 : 15;
 var footerView = Ti.UI.createView({left: margin, right: margin, height: Ti.UI.SIZE});
-footerView.add(Ti.UI.createLabel({text: L('Mobile_LoginToPiwikToChangeSettings')}));
+var hint = Ti.UI.createLabel({color: '#52637A', font: {fontSize: 14}, top: 12, bottom: 16, height: Ti.UI.SIZE});
+footerView.add(hint);
 $.settingsTable.footerView = footerView;
 footerView = null;
 
@@ -52,7 +53,7 @@ function onItemClick(event)
     }
 
     var callback = item.properties.callback;
-    if (callback && callbacks[callback]) {
+    if (callbacks && callback && callbacks[callback]) {
         callbacks[callback]();
     }
 }
@@ -164,7 +165,7 @@ function setTitle(section, itemIndex, title)
         return;
     }
 
-    item.properties.title = title;
+    item.title = {text: title};
 
     section.updateItemAt(itemIndex, item);
 }
@@ -182,30 +183,24 @@ function setSubtitle(section, itemIndex, subtitle)
         return;
     }
 
-    item.properties.subtitle = subtitle;
-
+    item.subtitle = {text: subtitle};
+    item.indicator = {text: '›'};
+    item.properties.accessibilityLabel = item.title.text;
+    item.properties.accessibilityValue = subtitle;
     section.updateItemAt(itemIndex, item);
 }
 
 function setHasCheck(uiRowIfTableView, indexOfItemIfListView, enabled)
 {
-    if (!supportsListView()) {
-        return uiRowIfTableView.setHasCheck(enabled);
-    }
-
     var item = $.basic.getItemAt(indexOfItemIfListView);
-
     if (!item) {
-        console.log('set has check not possible, no item');
         return;
     }
-
-    if (enabled) {
-        item.properties.accessoryType = Ti.UI.LIST_ACCESSORY_TYPE_CHECKMARK;
-    } else {
-        item.properties.accessoryType = Ti.UI.LIST_ACCESSORY_TYPE_NONE;
-    }
-
+    var value = L(enabled ? 'General_Yes' : 'General_No');
+    item.subtitle = {text: value, color: enabled ? '#007D82' : '#52637A'};
+    item.indicator = {text: enabled ? '✓' : '○', color: enabled ? '#007D82' : '#52637A'};
+    item.properties.accessibilityLabel = item.title.text;
+    item.properties.accessibilityValue = value;
     $.basic.updateItemAt(indexOfItemIfListView, item);
 }
 
@@ -220,6 +215,8 @@ function updateAllDisplayedSettingsValues()
 {
     updateWindowTitle();
 
+    $.advanced.headerTitle = L('Mobile_Advanced');
+    hint.text = L('Mobile_LoginToPiwikToChangeSettings');
     if (supportsListView()) {
         setTitle($.basic, 0, L('General_Language'));
         setTitle($.basic, 1, L('Mobile_DefaultReportDate'));

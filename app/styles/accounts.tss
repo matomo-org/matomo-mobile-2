@@ -45,3 +45,7 @@
     width: 32,
     height: 32
 }
+
+".reportChooserButton[platform=ios]": {
+    accessibilityLabel: L('Mobile_ChooseReport')
+}

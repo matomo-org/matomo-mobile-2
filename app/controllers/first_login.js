@@ -10,8 +10,21 @@ function L(key)
     return require('L')(key);
 }
 
+$.heading.text = L("Mobile_AddAccount");
+
+function theme() {
+    var dark = Ti.UI.userInterfaceStyle === Ti.UI.USER_INTERFACE_STYLE_DARK;
+    $.index.backgroundColor = $.content.backgroundColor = dark ? "#0E1328" : "#FFFFFF";
+    $.heading.color = dark ? "#FFFFFF" : "#0E1328";
+    $.logoImage.tintColor = $.heading.color;
+}
+theme();
+Ti.UI.addEventListener("userinterfacestyle", theme);
+
 function onClose()
 {
+    Ti.UI.removeEventListener("userinterfacestyle", theme);
+    loginform.cleanupTheme();
     $.destroy();
     $.off();
 }

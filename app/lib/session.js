@@ -21,6 +21,7 @@ var Session = function () {
 
             this.setAccount(accountModel);
             this.trigger('websiteChanged', website);
+            if (OS_IOS) { require('iosWidgets').select(website, accountModel); }
         },
         getWebsite: function () {
             return website;
