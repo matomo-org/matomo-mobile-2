@@ -96,6 +96,23 @@ exports.create = function (session, publish) {
         }
     }
 
+    // A bar scale is meaningful only within one unit, including across pages.
+    function updateBars(view) {
+        var unit = null;
+        var comparable = view.metrics.some(function (m) { return m.id === view.metric; });
+        view.rows.forEach(function (row) {
+            delete row.chartValue;
+            var raw = row.value.trim();
+            if (!/^[0-9]+(?:[.][0-9]+)?%?$/.test(raw)) return;
+            var percent = raw.endsWith('%');
+            if (unit !== null && unit !== percent) comparable = false;
+            unit = percent;
+            var number = Number(raw.replace(/%$/, ''));
+            if (isFinite(number)) row.chartValue = number;
+        });
+        if (!comparable) view.rows.forEach(function (row) { delete row.chartValue; });
+    }
+
     function readPage(item, collection) {
         var view = item.view;
         var columns = collection.getMetrics();
@@ -105,11 +122,19 @@ exports.create = function (session, publish) {
         }).map(function (key) {
             return {id: key, title: display(columns[key]) || key};
         }) : [];
-        item.childModule = collection.getModule() || item.module;
-        item.childAction = collection.getActionToLoadSubTables();
+        var childModule = collection.getModule() || item.module;
+        var childAction = collection.getActionToLoadSubTables();
+        var firstPage = view.rows.length === 0;
+        if (!firstPage && (!dimension || childModule !== item.childModule ||
+            childAction !== item.childAction ||
+            (view.metrics.some(function (m) { return m.id === view.metric; }) &&
+             !metrics.some(function (m) { return m.id === view.metric; })))) {
+            view.error = true;
+            return;
+        }
         var models = collection.models;
         var rows = (dimension ? models.slice(0, PAGE) : models).map(function (model) {
-            var child = dimension && item.childAction && model.getSubtableId();
+            var child = dimension && childAction && model.getSubtableId();
             var row = {
                 title: display(model.getTitle()), value: display(model.getValue()),
                 child: child && /^\d+$/.test(String(child)) ? String(child) : ''
@@ -123,21 +148,13 @@ exports.create = function (session, publish) {
             }
             return row;
         });
-        // A flat summary mixes units (counts, durations, rates). Only plot a
-        // single metric across dimensions. Keep the formatted value for text.
-        if (dimension && metrics.some(function (m) { return m.id === view.metric; })) {
-            rows.forEach(function (row) {
-                var raw = row.value.trim();
-                if (!/^[0-9]+(?:[.][0-9]+)?%?$/.test(raw)) return;
-                var number = Number(raw.replace(/%$/, ''));
-                if (isFinite(number)) row.chartValue = number;
-            });
-        }
-        var firstPage = view.rows.length === 0;
+        item.childModule = childModule;
+        item.childAction = childAction;
         Object.assign(view, {
             date: display(collection.getReportDate()), metrics: metrics,
             rows: view.rows.concat(rows), more: dimension && models.length > PAGE
         });
+        if (dimension) updateBars(view);
         if (!firstPage && view.rows.length > PAGE) view.expanded = true;
         if (firstPage) graphs.attach(view, collection);
     }
@@ -265,6 +282,7 @@ exports.create = function (session, publish) {
                 current = {title: view.title, items: [item], focused: true};
             } else if (name === 'detailLess' && parts.length === 1 && view.expanded && !item.pending) {
                 view.rows = view.rows.slice(0, PAGE);
+                updateBars(view);
                 view.more = true;
                 view.expanded = false;
                 view.error = false;

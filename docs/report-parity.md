@@ -13,6 +13,14 @@ At the inspected revisions, both native catalogs delegate report detail to Titan
 
 Both platforms use `app/lib/nativeReports.js`, dashboard routing and native action names for all nine detail events. The provider requests one extra row and offsets by the number already loaded. Check pagination against classic Show All, especially when a search matches only later pages. See the offline checks and device checklist below.
 
+## Pagination integrity
+
+If the next page changes from a dimension to a summary, changes the
+subtable target or loses the selected column, the previous rows stay on
+screen. Retry uses the same offset. Local bars disappear when a page
+mixes percentages and plain numbers. The table retains formatted values.
+Collapsing the list recalculates the scale for the remaining rows.
+
 ## Summary metrics and filters
 
 Summary tiles use the metric key from the processed report. Tapping a tile
