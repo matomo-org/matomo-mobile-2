@@ -89,6 +89,59 @@ exports.open = function (site, account, legacy) {
             catalogError();
         }
     }
+    var provider, selection, filtering = false, latestDetail;
+    function disposeDetail() {
+        var previous = provider;
+        provider = selection = latestDetail = null;
+        filtering = false;
+        if (previous) previous.dispose();
+    }
+    function openDetail(target) {
+        disposeDetail();
+        selection = target;
+        var instance = require('nativeReports').create(session, function (detail) {
+            if (!instance || provider !== instance) return;
+            if (detail === null) {
+                if (visible && !filtering) send('detail',{key:token,detail:null});
+                disposeDetail();
+                return;
+            }
+            latestDetail = detail;
+            if (sameSession() && !filtering) send('detail',{key:token,detail:detail});
+        });
+        provider = instance;
+        instance.open(target.title,target.models);
+    }
+    function detailAction(action, value) {
+        if (!provider || !sameSession()) return;
+        var target = selection;
+        if (action === 'detailAdvanced') {
+            hide();
+            if (target.category) {
+                Alloy.createController('report_composite',{reportCategory:target.title}).open();
+            } else {
+                var model = target.models[0];
+                Alloy.createController(model.hasDimension() ? 'report_with_dimension' : 'report_without_dimension',
+                    {report:model}).open();
+            }
+        } else if (action === 'detailDate' || action === 'detailSegment') {
+            filtering = true;
+            hide();
+            if (!require('reportFilters').open(session,action)) show();
+        } else {
+            provider.action(action,value || '');
+        }
+    }
+    function restoreDetail() {
+        if (!provider || paused || !ready) return;
+        if (!sameSession() || selection.site !== site) {
+            send('detail',{key:token,detail:null});
+            disposeDetail();
+            return;
+        }
+        filtering = false;
+        send('detail',{key:token,detail:latestDetail || null});
+    }
     function openReport(action, value) {
         if (!sameSession()) return catalogError();
         var model = models[value];
@@ -100,13 +153,11 @@ exports.open = function (site, account, legacy) {
         if (!/^(0|[1-9][0-9]*)$/.test(value) || !model) return;
         var category = model.get('category');
         if (action === 'category' && !category) return;
-        hide();
-        if (action === 'category') {
-            Alloy.createController('report_composite',{reportCategory:category}).open();
-        } else {
-            Alloy.createController(model.hasDimension() ? 'report_with_dimension' : 'report_without_dimension',
-                {report:model}).open();
-        }
+        var group = action === 'category';
+        openDetail({
+            site:site, category:group, title:group ? category : model.getReportName() || model.getAction(),
+            models:group ? models.filter(function (item) { return item.get('category') === category; }) : [model]
+        });
     }
     function cancel() {
         if (metadata) catalogError();
@@ -118,6 +169,7 @@ exports.open = function (site, account, legacy) {
     function hide() {
         if (!visible) return;
         visible = false;
+        if (!filtering) disposeDetail();
         models = [];
         cancel();
         send('close',{key:token});
@@ -169,6 +221,7 @@ exports.open = function (site, account, legacy) {
         if (!paused) return;
         paused = false;
         if (!visible || !valid()) return;
+        restoreDetail();
         if (!ready) fallback.show();
         else if (!loaded) fetch();
         else schedule();
@@ -185,6 +238,7 @@ exports.open = function (site, account, legacy) {
     function show() {
         if (active !== current || visible) return;
         if (!valid()) { current.close(); return; }
+        if (selection && (session.getAccount() !== account || session.getWebsite() !== selection.site)) disposeDetail();
         if (session.getAccount() === account && session.getWebsite()) site = session.getWebsite();
         if (first) {
             first = false;
@@ -196,6 +250,7 @@ exports.open = function (site, account, legacy) {
         token = String(++generation);
         if (!paused) readyTimer = setTimeout(function () { if (visible) fallback.show(); },3000);
         var state = settings();
+        state.detail = null;
         state.site = site.getName();
         state.period = selected;
         state.tab = tab;
@@ -256,6 +311,7 @@ exports.open = function (site, account, legacy) {
             ready = true;
             clearTimeout(readyTimer);
             fallback.hide();
+            restoreDetail();
             fetch();
             break;
         case 'focus': focused = e.value === 'yes'; schedule(); break;
@@ -268,6 +324,15 @@ exports.open = function (site, account, legacy) {
             preferences.setStart(e.value);
             send('settings',settings());
             break;
+        case 'detailDate':
+        case 'detailSegment':
+        case 'detailAdvanced':
+        case 'detailClose':
+        case 'detailBack':
+        case 'detailRetry':
+        case 'detailMetric':
+        case 'detailChild':
+        case 'detailMore': detailAction(e.action,e.value); break;
         case 'catalog': catalog(); break;
         case 'category':
         case 'report':
@@ -310,6 +375,7 @@ exports.open = function (site, account, legacy) {
     }
     function dispose() {
         hide();
+        disposeDetail();
         Ti.App.removeEventListener('matomoReports',route);
         Ti.App.removeEventListener('pause',pause);
         Ti.App.removeEventListener('resume',resume);

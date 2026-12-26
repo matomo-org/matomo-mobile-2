@@ -43,7 +43,9 @@ final class Dashboard {
     Context context;
     Dialog window;
     AlertDialog popup;
-    LinearLayout body;
+    LinearLayout body,top;
+    JSONObject report;
+    String query="";
     ScrollView scroller;
     BottomNavigationView nav;
     int tab,ink,muted,line,accent,surface,base,card,positive;
@@ -56,6 +58,7 @@ final class Dashboard {
         this.host=host;
         key=state.optString("key");
         site=state.optString("site");
+        report=state.optJSONObject("detail");
         readSettings(state);
         period=state.optString("period","last7");
         tab=Math.max(0,Math.min(3,state.optInt("tab")));
@@ -69,6 +72,15 @@ final class Dashboard {
     LinearLayout catalogPanel;
     void receive(String action,JSONObject payload) {
         if("close".equals(action)) { dismiss(); return; }
+        if("detail".equals(action)) {
+            if(popup!=null) popup.dismiss();
+            JSONObject next=payload.optJSONObject("detail");
+            boolean reset=report==null || next==null || !next.optString("title").equals(report.optString("title"));
+            if(reset) query="";
+            report=next;
+            draw(reset);
+            return;
+        }
         if("catalogResult".equals(action)) {
             if(catalogPanel!=null) renderCatalog(payload.optJSONArray("items"));
             return;
@@ -97,7 +109,7 @@ final class Dashboard {
             liveData=failed?null:data.optJSONObject("live");
             if(!failed) updated=liveUpdated=System.currentTimeMillis();
         } else return;
-        draw(false);
+        if(report==null) draw(false);
     }
     void dismiss() {
         if(popup!=null) popup.dismiss();
@@ -146,7 +158,7 @@ final class Dashboard {
             v.setPadding(area.left,area.top,area.right,area.bottom);
             return WindowInsets.CONSUMED;
         });
-        LinearLayout top=horizontal();
+        top=horizontal();
         top.setPadding(dp(18),dp(6),dp(18),0);
         MaterialButton selector=button(site,R.drawable.mr_globe,0x00000000,ink,()->request("sites",""));
         selector.setStrokeColor(ColorStateList.valueOf(0xff01b4b8));
@@ -203,7 +215,8 @@ final class Dashboard {
         w.getInsetsController().setSystemBarsAppearance(dark?0:flags,flags);
         window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{
-                if(tab!=0) nav.setSelectedItemId(100);
+                if(report!=null) reportBack();
+                else if(tab!=0) nav.setSelectedItemId(100);
                 else request("back","");
             });
     }
@@ -376,7 +389,10 @@ final class Dashboard {
     void draw(boolean reset) {
         int scroll=reset?0:scroller.getScrollY();
         body.removeAllViews();
-        if(tab==3) more();
+        top.setVisibility(report==null?View.VISIBLE:View.GONE);
+        nav.setVisibility(report==null?View.VISIBLE:View.GONE);
+        if(report!=null) renderReport();
+        else if(tab==3) more();
         else {
             if(tab==1) {
                 LinearLayout heading=horizontal();
@@ -389,7 +405,6 @@ final class Dashboard {
                     entry(body,R.drawable.mr_layoutgrid,"Todos os relatórios","Buscar por nome ou categoria",null,this::catalog);
                     entry(body,R.drawable.mr_radio,"Visitantes em tempo real",null,null,()->request("liveVisitors",""));
                     entry(body,R.drawable.mr_filetext,"Registro de visitantes",null,null,()->request("visits",""));
-                    entry(body,R.drawable.mr_chartcolumn,"Visão detalhada",null,null,()->request("legacy",""));
                     section("Canais",null);
                 }
                 body.addView(button(periodLabel()+"  ⌄",R.drawable.mr_calendardays,surface,ink,this::periods));
@@ -472,6 +487,148 @@ final class Dashboard {
             entry(target,R.drawable.mr_filetext,name,null,value,()->
                 detail(name,periodLabel()+" · "+value+" visualizações"));
         }
+    }
+    void reportBack() {
+        query="";
+        request(report.optBoolean("canBack")?"detailBack":"detailClose","");
+    }
+    void launchController(String action) {
+        // Remove the native layer before Alloy opens its modal window.
+        dismiss();
+        request(action,"");
+    }
+    void renderReport() {
+        boolean busy=report.optBoolean("busy");
+        LinearLayout actions=horizontal();
+        actions.addView(button("Voltar",0,surface,accent,this::reportBack));
+        actions.addView(new Space(context),weight(1));
+        actions.addView(button("Fechar",0,surface,ink,()->request("detailClose","")));
+        body.addView(actions,FILL,WRAP);
+        title(report.optString("title"));
+        LinearLayout filters=horizontal();
+        filters.addView(button("Data",R.drawable.mr_calendardays,surface,accent,
+            ()->launchController("detailDate")),weight(1));
+        filters.addView(button("Segmento",0,surface,accent,
+            ()->launchController("detailSegment")),weight(1));
+        body.addView(filters,FILL,WRAP);
+        body.addView(button("Abrir relatório avançado",0,surface,ink,
+            ()->launchController("detailAdvanced")),FILL,WRAP);
+        if(busy) {
+            LinearProgressIndicator progress=new LinearProgressIndicator(context);
+            progress.setIndeterminate(true);
+            progress.setContentDescription("Carregando relatório");
+            body.addView(progress,FILL,dp(5));
+        }
+        JSONArray sections=report.optJSONArray("sections");
+        boolean sectionError=false;
+        for(int i=0;i<sections.length();i++) sectionError|=sections.optJSONObject(i).optBoolean("error");
+        if(report.optBoolean("error") && !sectionError) retry(body,busy);
+        if(sections.length()==0) {
+            if(!busy && !report.optBoolean("error")) body.addView(label("Sem dados.",15,muted,false));
+            return;
+        }
+        EditText search=new EditText(context);
+        search.setSingleLine(true);
+        search.setHint("Buscar nos resultados");
+        search.setTextColor(ink);
+        search.setHintTextColor(muted);
+        search.setText(query);
+        search.setMinimumHeight(dp(48));
+        body.addView(search,FILL,WRAP);
+        LinearLayout results=vertical();
+        body.addView(results,FILL,WRAP);
+        Runnable filter=()->{
+            results.removeAllViews();
+            String term=query.trim().toLowerCase(LOCALE);
+            for(int i=0;i<sections.length();i++) renderSection(results,sections.optJSONObject(i),term,busy);
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            public void afterTextChanged(Editable s) { query=s.toString(); filter.run(); }
+        });
+        filter.run();
+    }
+    void retry(LinearLayout panel,boolean busy) {
+        panel.addView(label("Não foi possível carregar os dados.",15,ink,true));
+        if(!busy) panel.addView(button("Tentar novamente",R.drawable.mr_refreshcw,surface,accent,
+            ()->request("detailRetry","")));
+    }
+    void pickMetric(JSONObject section) {
+        JSONArray metrics=section.optJSONArray("metrics");
+        String[] labels=new String[metrics.length()];
+        int selected=-1;
+        for(int i=0;i<labels.length;i++) {
+            JSONObject metric=metrics.optJSONObject(i);
+            labels[i]=metric.optString("title");
+            if(metric.optString("id").equals(section.optString("metric"))) selected=i;
+        }
+        choose("Métrica",labels,selected,index->request("detailMetric",
+            section.optString("id")+"|"+metrics.optJSONObject(index).optString("id")));
+    }
+    void renderSection(LinearLayout parent,JSONObject section,String term,boolean busy) {
+        String id=section.optString("id"), name=section.optString("title");
+        MaterialCardView container=new MaterialCardView(context);
+        container.setCardBackgroundColor(card);
+        container.setRadius(dp(20));
+        container.setStrokeWidth(0);
+        LinearLayout panel=vertical();
+        panel.setPadding(dp(16),dp(16),dp(16),dp(16));
+        container.addView(panel,FILL,WRAP);
+        gap(parent,14);
+        parent.addView(container,FILL,WRAP);
+        TextView heading=label(name,19,ink,true);
+        heading.setAccessibilityHeading(true);
+        panel.addView(heading);
+        panel.addView(label(section.optString("date"),13,muted,false));
+        JSONArray metrics=section.optJSONArray("metrics");
+        String current=section.optString("metric");
+        for(int i=0;i<metrics.length();i++) {
+            JSONObject metric=metrics.optJSONObject(i);
+            if(current.equals(metric.optString("id"))) {
+                current=metric.optString("title");
+                break;
+            }
+        }
+        if(metrics.length()>1 && !busy)
+            entry(panel,0,"Métrica",current,null,()->pickMetric(section));
+        else if(!current.isEmpty()) panel.addView(label(current,15,accent,true));
+        if(section.optBoolean("error")) retry(panel,busy);
+        JSONArray rows=section.optJSONArray("rows");
+        double max=0;
+        for(int i=0;i<rows.length();i++) {
+            double n=rows.optJSONObject(i).optDouble("chartValue",Double.NaN);
+            if(Double.isFinite(n)) max=Math.max(max,n);
+        }
+        int shown=0;
+        for(int i=0;i<rows.length();i++) {
+            JSONObject row=rows.optJSONObject(i);
+            String title=row.optString("title"), value=row.optString("value"), child=row.optString("child");
+            if(!(name+" "+title+" "+value).toLowerCase(LOCALE).contains(term)) continue;
+            shown++;
+            Runnable drill=busy || child.isEmpty()?null:()->{
+                query="";
+                request("detailChild",id+"|"+child);
+            };
+            LinearLayout line=entry(panel,0,title,null,value,drill);
+            double n=row.optDouble("chartValue",Double.NaN);
+            if(max>0 && Double.isFinite(n)) {
+                LinearProgressIndicator bar=new LinearProgressIndicator(context);
+                bar.setIndicatorColor(accent);
+                bar.setTrackColor(surface);
+                bar.setMax(1000);
+                bar.setProgress((int)Math.round(1000*(n/max)));
+                bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                panel.addView(bar,FILL,dp(5));
+                line.setFocusable(true);
+                line.setContentDescription(title+", "+current+", "+value+", barra de "+
+                    Math.round(100*(n/max))+"% do maior valor");
+            }
+        }
+        if(shown==0 && !busy && !section.optBoolean("error"))
+            panel.addView(label(term.isEmpty()?"Sem dados.":"Nenhum resultado.",14,muted,false));
+        if(section.optBoolean("more") && !busy)
+            panel.addView(button("Mostrar mais",0,surface,accent,()->request("detailMore",id)),FILL,WRAP);
     }
     void catalog() {
         LinearLayout panel=contentDialog("Todos os relatórios");
@@ -650,7 +807,7 @@ final class Dashboard {
         entry(body,R.drawable.mr_globe,"Sites",site,null,()->request("sites",""));
         entry(body,R.drawable.mr_layoutgrid,"Widgets","Ao vivo e Last Visits",null,this::widgets);
         entry(body,R.drawable.mr_moon,"Aparência",dark?"Escura":"Clara",null,this::appearance);
-        entry(body,R.drawable.mr_chartcolumn,"Relatórios detalhados",null,null,()->request("legacy",""));
+        entry(body,R.drawable.mr_chartcolumn,"Relatórios clássicos",null,null,()->request("legacy",""));
     }
     void intervals() {
         String[] labels=new String[INTERVALS.length];

@@ -24,7 +24,33 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true, siteLis
         collections.push(collection);
         return collection;
     }
+    const providers = [], filters = [];
     const modules = {
+        nativeReports: {create(owner,publish) {
+            assert.equal(owner,modules.session);
+            const instance = {
+                publish, actions:[],
+                open(title,models) {
+                    this.models=models;
+                    publish({title,busy:true,error:false,canBack:false,sections:[]});
+                },
+                action(name,value) {
+                    this.actions.push([name,value]);
+                    if(name==='detailClose') publish(null);
+                },
+                dispose() { this.disposed=true; publish(null); }
+            };
+            providers.push(instance);
+            return instance;
+        }},
+        reportFilters: {open(owner,action) {
+            assert.equal(owner,modules.session);
+            assert.equal(sent.at(-1).action,'example.app.reports.close');
+            filters.push(action);
+            if(filters.fail) return false;
+            events.blur();
+            return true;
+        }},
         mobilePreferences: {
             getStart: () => start, getSeconds: () => seconds,
             setStart(value) { start = value; return true; },
@@ -66,7 +92,7 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true, siteLis
     api.open(selected, account, () => legacy = true);
     const key = () => sent.at(-1).payload.key;
     const route = (action,value,tab) => events.matomoReports({key:key(),action,value,tab});
-    return {collections, opened, events, sent, requests, key, route, account, visits: () => visits, site: () => selected,
+    return {session:modules.session, providers, filters, collections, opened, events, sent, requests, key, route, account, visits: () => visits, site: () => selected,
         legacy: () => legacy, delays: () => [...timers.values()].map(t=>t.delay),
         elapse(ms) { time += ms; },
         tick() {
@@ -188,6 +214,15 @@ test('catalog sends labels only and routes original models and categories', () =
         assert.deepEqual(d.sent.at(-1).payload.items,[item,item]);
         d.route('report','-1');
         d.route(action,index);
+        if(action!=='liveVisitors') {
+            assert.equal(d.opened.length,0);
+            assert.equal(d.providers.length,1);
+            assert.deepEqual(Array.from(d.providers[0].models),action==='category'?rows.slice(2):[rows[2+Number(index)]]);
+            assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),detail:{
+                title:action==='category'?'Dashboard':'Custom',busy:true,error:false,canBack:false,sections:[]}});
+            d.route('detailAdvanced');
+            assert.ok(d.providers[0].disposed);
+        }
         assert.equal(d.opened.length,1);
         assert.equal(d.opened[0].name,name);
         if(action==='report') assert.equal(d.opened[0].args.report,rows[2+Number(index)]);
@@ -243,4 +278,68 @@ test('Android dashboard uses secure native dialogs for all five single-choice pi
         assert.match(block,/choose\(/,method);
         if (method==='sites') assert.match(block,/request\("browse"/);
     }
+});
+
+function reportDashboard() {
+    const d=dashboard('reports');
+    assert.equal(d.sent[0].payload.detail,null);
+    d.route('ready');
+    d.route('catalog');
+    d.collections[0].finish(['One','Two','One'].map(category=>({
+        getModule:()=> 'Plugin',getAction:()=> 'get',getReportName:()=> 'Report',get:()=>category
+    })));
+    d.route('category','0');
+    assert.equal(d.providers[0].models.length,2);
+    return d;
+}
+
+test('detail events use string identifiers and obsolete providers cannot publish',()=>{
+    const d=reportDashboard(), p=d.providers[0];
+    const actions=[['detailMetric','a|count'],['detailChild','a|3'],['detailMore','a'],
+        ['detailRetry',''],['detailBack',''],['detailClose','']];
+    actions.forEach(([name,value])=>d.route(name,value));
+    assert.deepEqual(p.actions,actions);
+    assert.ok(p.disposed);
+    assert.equal(d.sent.at(-1).payload.detail,null);
+    d.route('report','1');
+    const count=d.sent.length;
+    p.publish({title:'stale'});
+    assert.equal(d.sent.length,count);
+    d.events.remove(d.account);
+    assert.ok(d.providers[1].disposed);
+});
+
+test('filters hide the native overlay and restore the latest detail on ready, including failed launches',()=>{
+    for(const action of ['detailDate','detailSegment']) {
+        for(const fail of [true,false]) {
+            const d=reportDashboard(), p=d.providers[0], previous=d.key();
+            d.filters.fail=fail;
+            d.route(action);
+            assert.equal(d.filters[0],action);
+            const count=d.sent.length;
+            const detail={title:'Updated',busy:false,error:false,canBack:true,sections:[]};
+            p.publish(detail);
+            assert.equal(d.sent.length,count);
+            if(!fail) d.events.focus();
+            assert.notEqual(d.key(),previous);
+            d.events.matomoReports({key:previous,action:'detailClose'});
+            d.route('ready');
+            assert.deepEqual(d.sent.filter(i=>i.action.endsWith('.detail')).at(-1).payload,{key:d.key(),detail});
+            assert.equal(p.actions.length,0);
+            d.events.close();
+            assert.ok(p.disposed);
+        }
+    }
+});
+
+test('a provider closing on a changed session clears the previous native report',()=>{
+    const d=reportDashboard(), p=d.providers[0];
+    d.session.setWebsite({});
+    const count=d.sent.length;
+    p.publish({title:'stale'});
+    assert.equal(d.sent.length,count);
+    p.publish(null);
+    assert.equal(d.sent.length,count+1);
+    assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),detail:null});
+    assert.ok(p.disposed);
 });
