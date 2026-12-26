@@ -73,6 +73,7 @@ private struct ReportDetail: Decodable {
         let id, title, date, metric: String
         let metrics: [Metric]
         let rows: [Row]
+        let expanded: Bool?
         let more, error: Bool
     }
     let title: String
@@ -370,6 +371,7 @@ private struct ReportPage: View {
             }
             TextField("Search loaded rows", text: $query).textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
+            ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if detail.error || detail.sections.contains(where: { $0.error }) {
@@ -380,11 +382,17 @@ private struct ReportPage: View {
                         Text("No data available")
                     }
                     ForEach(detail.sections) { section in
-                        ReportCard(section: section, expandGraph: expandGraph, query: $query, busy: detail.busy, action: action)
+                        ReportCard(section: section, expandGraph: expandGraph, query: $query, busy: detail.busy, action: { name, value in
+                            action(name, value)
+                            if name == "detailLess" {
+                                DispatchQueue.main.async { reader.scrollTo("page-" + value, anchor: .bottom) }
+                            }
+                        })
                     }
                 }.disabled(detail.busy)
             }.scrollDismissesKeyboard(.immediately)
                 .id(detail.title)
+            }
         }.padding(.horizontal)
             .onChange(of: detail.title) { _, _ in query = "" }
     }
@@ -435,8 +443,11 @@ private struct ReportCard: View {
                     } label: { line(row) }.accessibilityHint("Show breakdown")
                 }
             }
+            if section.expanded == true {
+                Button("Show less") { action("detailLess", section.id) }.frame(minHeight: 44)
+            }
             if section.more {
-                Button("Show more") { action("detailMore", section.id) }.frame(minHeight: 44)
+                Button("Show more") { action("detailMore", section.id) }.frame(minHeight: 44).id("page-" + section.id)
             }
         }.padding().frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))

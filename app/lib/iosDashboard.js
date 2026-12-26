@@ -349,7 +349,7 @@ exports.open = function (Alloy) {
         var value = event.value;
         switch (event.action) {
             case 'detailClose': case 'detailBack': case 'detailRetry':
-            case 'detailMetric': case 'detailChild': case 'detailMore':
+            case 'detailMetric': case 'detailChild': case 'detailMore': case 'detailLess':
             case 'detailGraph': case 'detailGraphMetric':
             case 'detailDate': case 'detailSegment': case 'detailAdvanced':
                 reportAction(event.action, value);

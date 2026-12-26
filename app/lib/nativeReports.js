@@ -106,6 +106,7 @@ exports.create = function (session, publish) {
             date: display(collection.getReportDate()), metrics: metrics,
             rows: view.rows.concat(rows), more: dimension && models.length > PAGE
         });
+        if (!firstPage && view.rows.length > PAGE) view.expanded = true;
         if (firstPage) graphs.attach(view, collection);
     }
 
@@ -223,7 +224,12 @@ exports.create = function (session, publish) {
                 if (!view.graph || !key) return false;
                 return graphs.action(view, name, key);
             }
-            if (name === 'detailMore' && parts.length === 1 && view.more && !item.pending) {
+            if (name === 'detailLess' && parts.length === 1 && view.expanded && !item.pending) {
+                view.rows = view.rows.slice(0, PAGE);
+                view.more = true;
+                view.expanded = false;
+                view.error = false;
+            } else if (name === 'detailMore' && parts.length === 1 && view.more && !item.pending) {
                 reload(item);
             } else if (name === 'detailMetric' && key !== view.metric &&
                        view.metrics.some(function (m) { return m.id === key; })) {
