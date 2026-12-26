@@ -14,7 +14,7 @@
 
 
 ".topLine": {
-    backgroundColor: '#595959',
+    backgroundColor: '#10182F',
     height: 1,
     top: 0,
     width: Ti.UI.FILL,
@@ -26,7 +26,7 @@
 }
 
 ".bottomLine": {
-    backgroundColor: '#272727',
+    backgroundColor: '#10182F',
     height: 1,
     bottom: 0,
     width: Ti.UI.FILL,
@@ -38,16 +38,16 @@
 }
 
 ".button": {
-    backgroundImage: 'menu_button_background.png',
+    backgroundColor: '#10182F',
     height: Ti.UI.SIZE,
-    borderColor: '#000',
-    borderRadius: 5,
+    borderColor: '#007D82',
+    borderRadius: 10,
     borderWidth: 1,
 }
 
 
 "#dateLabel": {
-    color: "#d5d5d5",
+    color: "#FFFFFF",
     font: {fontSize: 15},
     left: 0,
     right: 42,
@@ -70,7 +70,7 @@
 
 ".inner[platform=ios]": {
     left: 9,
-    top: 6,
-    bottom: 6,
+    top: 9,
+    bottom: 9,
     right: 6,
 }

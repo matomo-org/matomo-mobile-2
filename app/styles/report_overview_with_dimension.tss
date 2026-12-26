@@ -13,18 +13,16 @@
 
 "#loadingIndicator": {
     height: 160,
-    backgroundColor: '#efefef',
-    color: '#7e7e7e',
+    backgroundColor: '#F3F6FA',
+    color: '#52637A',
     width: Ti.UI.FILL,
 }
 
-
 ".separator": {
-    backgroundColor: '#dcdcdc',
+    backgroundColor: '#DBE3ED',
     height: 1,
     bottom: 0,
 }
-
 
 "View": {
     height: Ti.UI.SIZE,
@@ -32,40 +30,39 @@
 }
 
 ".headline": {
-    color: '#191919',
-    font: {fontWeight: 'bold'},
+    height: Ti.UI.SIZE,
+    wordWrap: true,
+    font: {fontSize: 18, fontWeight: 'bold'},
+    color: '#10182F',
     left: 0,
-    width: Ti.UI.SIZE,
+    width: Ti.UI.FILL,
     touchEnabled: false,
 }
-
-
 
 ".header": {
     top: 18,
     bottom: 18,
-    left: 10,
-    right: 10,
+    left: 16,
+    right: 16,
     width: null,
 }
 
-
 ".footer": {
-    height: 47,
-    backgroundSelectedColor: '#dcdcdc',
+    backgroundColor: '#FFFFFF',
+    height: 50,
+    backgroundSelectedColor: '#D9F2F1',
 }
 
-
 ".description": {
-    backgroundColor: '#efefef',
+    backgroundColor: '#F3F6FA',
 }
 
 "#content": {
-    backgroundColor: '#efefef',
+    backgroundColor: '#FFFFFF',
     visible: false,
     scrollable: false,
     height: Ti.UI.SIZE,
-    separatorColor: "#dcdcdc",
+    separatorColor: "#DBE3ED",
 }
 
 "#content[platform=ios]": {
@@ -75,74 +72,75 @@
 "#noData": {
     visible: false,
     height: 0,
-    backgroundColor: '#efefef',
+    backgroundColor: '#F3F6FA',
 }
 
 "#noDataDescription": {
+    right: 16,
     top: 18,
     bottom: 18,
-    left: 10,
+    left: 16,
     height: Ti.UI.SIZE,
     text: L('CoreHome_TableNoData'),
-    color: '#7e7e7e',
+    color: '#52637A',
 }
 
 "#noDataDescription[platform=ios]": {
     font: {fontWeight: 'bold'},
 }
 
-
 ".report_title": {
+    font: {fontSize: 16},
+    wordWrap: true,
     height: Ti.UI.SIZE,
-    color: '#7e7e7e',
-    font: {fontWeight: 'bold'},
+    color: '#10182F',
     top: 16,
-    left: 10,
+    left: 16,
     bottom: 16,
-    right: 95,
+    right: '41%',
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
 }
 
-
 ".report_value": {
+    font: {fontSize: 17, fontWeight: 'bold'},
+    wordWrap: true,
     top: 16,
     bottom: 16,
     height: Ti.UI.SIZE,
-    color: '#191919',
-    font: {fontWeight: 'bold'},
-    right: 10,
-    width: 75,
+    color: '#007D82',
+    right: 16,
+    width: '30%',
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
 }
 
-
 ".more": {
-    left: 10,
+    font: {fontSize: 16, fontWeight: 'bold'},
+    color: '#007D82',
+    left: 16,
     width: Ti.UI.SIZE,
     text: L('General_More'),
     touchEnabled: false
 }
 
-
 ".description_dimension": {
-    color: '#191919',
+    font: {fontSize: 14, fontWeight: 'bold'},
+    wordWrap: true,
+    color: '#52637A',
     top: 14,
     bottom: 14,
-    left: 10,
-    right: 110,
+    left: 16,
+    right: '41%',
     height: Ti.UI.SIZE,
-    font: {fontWeight: 'normal'}
 }
-
 
 ".description_metric": {
-    color: '#191919',
+    font: {fontSize: 14, fontWeight: 'bold'},
+    wordWrap: true,
+    color: '#52637A',
     top: 14,
     bottom: 14,
-    right: 10,
-    width: 100,
+    right: 16,
+    width: '30%',
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
-    font: {fontWeight: 'normal'}
 }
-

@@ -45,10 +45,22 @@ private struct Summary: Decodable {
     let live: Pulse
 }
 
+private struct CatalogGroup: Decodable, Identifiable {
+    struct Item: Decodable, Identifiable {
+        let id, title: String
+    }
+    let id, title: String
+    let canOpen: Bool
+    let items: [Item]
+}
+
 private struct ScreenData: Decodable {
+    let catalog: [CatalogGroup]?
+    let catalogBusy, catalogError: Bool?
     let period, name: String
     let busy: Bool
     let selected: String?
+    let siteRevision: Int?
     let sites: [WebSite]
     let listing, siteError, failed: Bool?
     let start: String
@@ -129,19 +141,15 @@ private extension View {
 }
 
 private enum Panel: Identifiable {
-    case sites, dates, pages, cities, visits, widgets, options, appearance
+    case pages, cities, visits, widgets
     case detail(String, String, String)
     var id: String { title }
     var title: String {
         switch self {
-        case .sites: "Choose site"
-        case .dates: "Period"
         case .pages: "Popular pages"
         case .cities: "Visits by city"
         case .visits: "Recent visits"
         case .widgets: "Widgets"
-        case .options: "Options"
-        case .appearance: "Appearance"
         case .detail(let name, _, _): name
         }
     }
@@ -152,14 +160,16 @@ private struct Dashboard: View {
     @ObservedObject var model: DashboardState
     @Environment(\.colorScheme) var scheme
     @State private var tab: Int
-    @State private var afterDismiss: String?
     init(model: DashboardState) {
         self.model = model
         let start = model.data.start
         _tab = State(initialValue: start == "live" ? 1 : start == "reports" ? 2 : 0)
     }
     @State private var panel: Panel?
-    @State private var query = ""
+    @State private var filteringSites = false
+    @State private var siteQuery = ""
+    @State private var reportQuery = ""
+    @State private var expanded = Set<String>()
     @AppStorage("matomo.appearance") private var appearance = 0
     private var data: ScreenData { model.data }
     private var accent: Color { scheme == .dark ? Color.cyan : Color(red: 0, green: 0.42, blue: 0.44) }
@@ -180,14 +190,21 @@ private struct Dashboard: View {
             }
         }
         .onAppear { model.action("ready") }
-        .onChange(of: tab) { _, new in model.action("live", new == 1 ? "1" : "0") }
-        .onChange(of: data.selected) { _, _ in panel = nil }
-        .sheet(item: $panel, onDismiss: {
-            if let action = afterDismiss {
-                afterDismiss = nil
-                model.action(action)
-            }
-        }) { item in sheet(item) }
+        .onChange(of: tab) { _, new in
+            model.action("live", new == 1 ? "1" : "0")
+            model.action("catalog", new == 2 ? "1" : "0")
+        }
+        .onChange(of: data.catalog?.first?.id) { _, _ in expanded.removeAll() }
+        .onChange(of: data.siteRevision) { _, _ in
+            panel = nil
+            reportQuery = ""
+            filteringSites = false
+            siteQuery = ""
+        }
+        .task(id: data.siteRevision) {
+            if data.selected?.isEmpty == false { model.action("sites") }
+        }
+        .sheet(item: $panel) { item in sheet(item) }
         .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         .tint(accent)
     }
@@ -196,7 +213,7 @@ private struct Dashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Button { chooseSites() } label: {
+                    Menu { siteOptions } label: {
                         HStack(spacing: 7) {
                             Image(systemName: "globe").foregroundStyle(accent)
                             Text(data.name.isEmpty ? "Choose site" : data.name).lineLimit(1)
@@ -207,10 +224,23 @@ private struct Dashboard: View {
                     }.accessibilityLabel("Choose site").accessibilityValue(data.name)
                     Spacer(minLength: 8)
                     if data.busy { ProgressView().controlSize(.small) }
-                    Button { panel = .options } label: {
+                    Menu {
+                        Button("Refresh now", systemImage: "arrow.clockwise") { model.action("refresh") }
+                        Menu("Choose site", systemImage: "globe") { siteOptions }
+                        Menu("Period", systemImage: "calendar") { periodOptions }
+                        Button("Settings", systemImage: "slider.horizontal.3") { model.action("settings") }
+                    } label: {
                         Image(systemName: "slider.horizontal.3").frame(width: 38, height: 38).glassControl()
                             .frame(width: 44, height: 44)
                     }.accessibilityLabel("Dashboard options")
+                }
+                if filteringSites {
+                    HStack {
+                        TextField("Search sites", text: $siteQuery).textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                        Menu("Results") { siteOptions }
+                        Button("Cancel") { filteringSites = false; siteQuery = "" }
+                    }.frame(minHeight: 44)
                 }
                 HStack {
                     Text(["Overview","Live","Reports","More"][index])
@@ -219,10 +249,10 @@ private struct Dashboard: View {
                     if index == 1 { freshness }
                 }
                 if index == 0 || index == 2 {
-                    Button { panel = .dates } label: {
+                    Menu { periodOptions } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "calendar")
-                            Text(interval)
+                            Text(index == 2 ? "Channels · " + interval : interval)
                             Image(systemName: "chevron.down").font(.caption2)
                         }.font(.subheadline.weight(.semibold)).padding(.horizontal, 13)
                             .padding(.vertical, 8).glassControl().frame(minHeight: 44)
@@ -232,6 +262,7 @@ private struct Dashboard: View {
                 else if data.name.isEmpty {
                     Button("Choose account and server") { model.action("accounts") }.foregroundStyle(accent)
                 } else {
+                    if index == 2 { reportCatalog }
                     if (index == 1 ? data.liveFailed : data.failed) == true {
                         Button { model.action("refresh") } label: {
                             Label("Refresh failed. Try again", systemImage: "arrow.clockwise")
@@ -275,10 +306,38 @@ private struct Dashboard: View {
         }
     }
 
-    func chooseSites() {
-        query = ""
-        panel = .sites
-        model.action("sites")
+    @ViewBuilder var siteOptions: some View {
+        if data.listing == true { Text("Loading sites…") }
+        if data.siteError == true { Text("Could not load sites.") }
+        let matches = data.sites.filter { siteQuery.isEmpty || $0.name.localizedStandardContains(siteQuery) }
+        if !filteringSites {
+            Button("Search sites", systemImage: "magnifyingglass") { filteringSites = true }
+        }
+        if matches.isEmpty && data.listing != true && data.siteError != true { Text("No matching sites") }
+        ForEach(matches) { site in
+            Button {
+                model.action("select", site.id)
+            } label: {
+                if data.selected == site.id { Label(site.name, systemImage: "checkmark") }
+                else { Text(site.name) }
+            }
+        }
+        Divider()
+        Button("All sites", systemImage: "globe") { model.action("chooser") }
+        Button("Switch account", systemImage: "person.crop.circle") { model.action("accounts") }
+        Button("Refresh sites", systemImage: "arrow.clockwise") { model.action("sites") }
+            .disabled(data.listing == true)
+    }
+
+    var periodOptions: some View {
+        ForEach(intervals, id: \.self) { key in
+            Button {
+                model.action("period", key)
+            } label: {
+                if data.period == key { Label(periods[key]!, systemImage: "checkmark") }
+                else { Text(periods[key]!) }
+            }
+        }
     }
 
     func section(_ title: String, _ item: Panel) -> some View {
@@ -435,7 +494,63 @@ private struct Dashboard: View {
             }
             Divider()
         }
+    }
+
+    @ViewBuilder var reportCatalog: some View {
+        let search = reportQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let groups = (data.catalog ?? []).compactMap { group -> CatalogGroup? in
+            if search.isEmpty || group.title.localizedStandardContains(search) { return group }
+            let matches = group.items.filter { $0.title.localizedStandardContains(search) }
+            return matches.isEmpty ? nil : CatalogGroup(id: group.id, title: group.title,
+                                                       canOpen: group.canOpen, items: matches)
+        }
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search reports and categories", text: $reportQuery)
+                .autocorrectionDisabled().submitLabel(.search)
+            if !reportQuery.isEmpty {
+                Button { reportQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }.accessibilityLabel("Clear report search")
+            }
+        }.padding(.horizontal, 12).frame(minHeight: 48)
+            .background(muted, in: RoundedRectangle(cornerRadius: 14))
+        if data.catalogBusy == true {
+            ProgressView("Loading reports…")
+        } else if data.catalogError == true || data.catalog?.isEmpty == true {
+            command(data.catalogError == true ? "Couldn’t load reports. Retry" : "No reports available. Retry",
+                    "arrow.clockwise") { model.action("retryCatalog") }
+        } else if groups.isEmpty && !search.isEmpty {
+            Text("No matching reports").foregroundStyle(.secondary)
+        }
+        ForEach(groups) { group in
+            DisclosureGroup(isExpanded: Binding(get: {
+                search.isEmpty ? expanded.contains(group.id) : !expanded.contains(group.id)
+            }, set: { open in
+                if open == search.isEmpty { expanded.insert(group.id) } else { expanded.remove(group.id) }
+            })) {
+                if group.canOpen {
+                    command("Category overview", "square.grid.2x2") { model.action("report", group.id) }
+                }
+                ForEach(group.items) { item in
+                    Divider()
+                    command(item.title, "chart.bar") { model.action("report", item.id) }
+                }
+            } label: {
+                HStack {
+                    Text(group.title).font(.headline)
+                    Spacer()
+                    Text(String(group.items.count)).foregroundStyle(.secondary).monospacedDigit()
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.padding(.horizontal, 14).padding(.vertical, 4)
+                .background(muted, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .onChange(of: search) { _, _ in expanded.removeAll() }
+        command("Visitors in real time", "antenna.radiowaves.left.and.right") { model.action("realTime") }
+        command("Visitor log", "person.2") { model.action("visits") }
         command("Classic reports", "chart.bar.doc.horizontal") { model.action("classic") }
+        Divider()
+        Text("Channels · " + interval).font(.headline).accessibilityAddTraits(.isHeader)
     }
 
     func command(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -479,20 +594,23 @@ private struct Dashboard: View {
         Divider()
         command("Account and server", "person.crop.circle") { model.action("accounts") }
         Divider()
-        command("Sites", "globe") { chooseSites() }
+        Menu { siteOptions } label: {
+            LabeledContent("Sites", value: data.name).frame(minHeight: 44).contentShape(Rectangle())
+        }
         Divider()
         command("Widgets", "square.grid.2x2") { panel = .widgets }
         Divider()
-        command("Appearance", "circle.lefthalf.filled") { panel = .appearance }
+        LabeledContent("Appearance") {
+            Picker("Appearance", selection: $appearance) {
+                Text("System").tag(0)
+                Text("Light").tag(1)
+                Text("Dark").tag(2)
+            }.pickerStyle(.menu).labelsHidden().accessibilityLabel("Appearance").frame(minHeight: 44)
+        }
         Divider()
         command("Classic reports", "chart.bar.doc.horizontal") { model.action("classic") }
         Divider()
         command("Settings", "gearshape") { model.action("settings") }
-    }
-
-    func returnToApp(_ action: String) {
-        afterDismiss = action
-        panel = nil
     }
 
     @ViewBuilder func sheet(_ item: Panel) -> some View {
@@ -500,40 +618,9 @@ private struct Dashboard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     switch item {
-                    case .dates:
-                        ForEach(intervals,id: \.self) { key in
-                            command(periods[key]!, data.period == key ? "checkmark.circle.fill" : "calendar") {
-                                panel = nil
-                                model.action("period",key)
-                            }
-                        }
-                    case .sites:
-                        TextField("Search sites", text: $query).textFieldStyle(.roundedBorder)
-                        if data.listing == true { ProgressView() }
-                        if data.siteError == true { Text("Could not load sites.") }
-                        ForEach(data.sites.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { site in
-                            command(site.name, data.selected == site.id ? "checkmark.circle.fill" : "globe") {
-                                panel = nil
-                                model.action("select",site.id)
-                            }
-                        }
-                        Divider()
-                        command("Switch account", "person.crop.circle") { returnToApp("accounts") }
-                        command("All sites", "magnifyingglass") { returnToApp("chooser") }
                     case .widgets:
                         Text("Add Live or Last Visits to your Home Screen. Touch and hold a widget and choose Edit Widget to select a site. Each Last Visits widget has its own date range.")
                         Text("Open the site in the app to refresh its data. iOS schedules widget updates.").foregroundStyle(.secondary)
-                    case .appearance:
-                        Picker("Appearance", selection: $appearance) {
-                            Text("System").tag(0)
-                            Text("Light").tag(1)
-                            Text("Dark").tag(2)
-                        }.pickerStyle(.inline)
-                    case .options:
-                        command("Refresh now","arrow.clockwise") { panel = nil; model.action("refresh") }
-                        command("Choose site","globe") { chooseSites() }
-                        command("Period","calendar") { panel = .dates }
-                        command("Settings","slider.horizontal.3") { returnToApp("settings") }
                     case .pages: pages(data.report?.pages ?? [])
                     case .visits: visits(data.activity?.rows ?? [])
                     case .cities:

@@ -233,12 +233,16 @@ struct Card: View {
     @ViewBuilder func mini(_ stats: Stats) -> some View {
         let value = entry.live ? stats.visitors : stats.reports[entry.period?.rawValue ?? ""]?.total
         HStack {
-            Text(entry.fresh ? (value.map(String.init) ?? "—") : "—").font(.headline)
+            Text(value.map(String.init) ?? "—").font(.headline)
             pill(stats.name)
         }
         if entry.fresh, entry.live, let first = stats.places.first {
             Text("\(location(first.city, first.country)) · \(first.total)")
-        } else { Text(entry.fresh ? entry.period?.label ?? "5 min" : "Open the app") }
+        } else if entry.fresh {
+            Text(entry.period?.label ?? "5 min")
+        } else {
+            Label { Text(stats.updated, style: .relative) } icon: { Image(systemName: "clock") }
+        }
     }
 
     var body: some View {
@@ -248,16 +252,23 @@ struct Card: View {
             } else {
                 HStack(spacing: 4) {
                     if entry.live { Circle().fill(entry.fresh && entry.stats?.visitors != nil ? Color.green : .gray).frame(width: 8, height: 8) }
-                    Text(entry.live ? "Live" : "Last Visits").font(small ? .caption.bold() : .headline).layoutPriority(1)
+                    Text(!entry.fresh && entry.stats != nil ? "Snapshot" : (entry.live ? "Live" : "Last Visits")).font(small ? .caption.bold() : .headline).layoutPriority(1)
                     Spacer(minLength: 0)
                     if let stats = entry.stats, !small || entry.live { pill(stats.name) }
                 }
                 if let stats = entry.stats, entry.fresh {
                     if let period = entry.period { visits(stats, period) } else { live(stats) }
+                } else if let stats = entry.stats {
+                    Spacer(minLength: 0)
+                    let value = entry.live ? stats.visitors : stats.reports[entry.period?.rawValue ?? ""]?.total
+                    Text(value.map(String.init) ?? "—").font(.title.bold())
+                    Text(entry.period?.label ?? "5 min").foregroundStyle(.secondary)
+                    Label { Text(stats.updated, style: .relative) } icon: { Image(systemName: "clock") }
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                 } else {
                     Spacer(minLength: 0)
-                    if let stats = entry.stats { Text(stats.updated, style: .relative) }
-                    Text(entry.stats == nil ? "Open a site in the app, then edit the widget." : "Open the site to refresh.").lineLimit(2)
+                    Text("Open a site in the app, then edit the widget.").lineLimit(2)
                     Spacer(minLength: 0)
                 }
                 if small, !entry.live, let stats = entry.stats {

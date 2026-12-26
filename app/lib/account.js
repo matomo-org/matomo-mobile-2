@@ -45,7 +45,7 @@ function setDefaultReportDateIfNeeded(account)
 
     if (!settings.hasReportDate()) {
         var reportDate = new (require('report/date'));
-        reportDate.setReportDate(account.getDefaultReportDate());
+        reportDate.setReportDate(require('report/date').accountDefault(account.getDefaultReportDate()));
 
         settings.setReportDateAndPeriod(reportDate.getPeriod(), reportDate.getDate());
         settings.save();

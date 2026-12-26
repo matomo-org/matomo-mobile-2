@@ -23,7 +23,8 @@
 }
 
 "#segmentsTable": {
-    separatorColor: '#e0e0e0'
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DFE6EF'
 }
 
 "#segmentsTable[platform=ios]": {
@@ -31,6 +32,7 @@
 }
 
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -40,7 +42,7 @@
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
     visible: true,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 5
 },
 
@@ -48,12 +50,13 @@
 "#content": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 3
 },
 
 
 "TableViewRow[platform=ios]": {
+    backgroundColor: '#FFFFFF',
     height: Ti.UI.SIZE,
     selectionStyle: Ti.UI.iOS.TableViewCellSelectionStyle.GRAY,
 },

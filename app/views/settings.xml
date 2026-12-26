@@ -4,14 +4,23 @@
             <Button class="reportChooserButton" onClick="toggleReportChooserVisibility"/>
         </LeftNavButton>
         <ListView id="settingsTable" onItemclick="onItemClick">
+            <Templates>
+                <ItemTemplate name="setting">
+                    <View class="settingText">
+                        <Label bindId="title" class="settingTitle"/>
+                        <Label bindId="subtitle" class="settingValue"/>
+                    </View>
+                    <Label bindId="indicator" class="settingIndicator"/>
+                </ItemTemplate>
+            </Templates>
             <ListSection id="basic">
-                <ListItem id="language" callback="changeLanguage"/>
-                <ListItem id="reportDate" callback="changeReportDate"/>
-                <ListItem id="validateSsl" callback="toggleValidateSsl"/>
-                <ListItem id="graphs" callback="toggleGraphsEnabled"/>
+                <ListItem template="setting" id="language" callback="changeLanguage"/>
+                <ListItem template="setting" id="reportDate" callback="changeReportDate"/>
+                <ListItem template="setting" id="validateSsl" callback="toggleValidateSsl"/>
+                <ListItem template="setting" id="graphs" callback="toggleGraphsEnabled"/>
             </ListSection>
             <ListSection id="advanced">
-                <ListItem id="timeout" callback="changeHttpTimeout"/>
+                <ListItem template="setting" id="timeout" callback="changeHttpTimeout"/>
             </ListSection>
         </ListView>
     </Window>

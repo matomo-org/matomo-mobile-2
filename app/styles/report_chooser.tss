@@ -1,7 +1,7 @@
 "#reportsTable[platform=ios]": {
-    separatorColor: '#0f1429',
+    separatorColor: '#DBE3ED',
     allowsSelection: true,
-    backgroundColor: '#0e1328',
+    backgroundColor: '#FFFFFF',
     tableSeparatorInsets: {left:0,right:0}
 }
 
@@ -33,20 +33,20 @@
     layout: 'vertical',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
-    backgroundColor: '#0e1328',
+    backgroundColor: '#F3F6FA',
 }
 
 ".separator": {
     height: 1,
     width: Ti.UI.FILL,
-    backgroundColor: '#0f1429'
+    backgroundColor: '#DBE3ED'
 }
 
-
 ".closeSidebar": {
+    font: {fontSize: 16, fontWeight: 'bold'},
     title: L('General_Close'),
     color: '#FFFFFF',
-    backgroundColor: '#0E1328',
+    backgroundColor: '#007D82',
     width: Ti.UI.FILL,
     height: 48,
     bubbleParent: false

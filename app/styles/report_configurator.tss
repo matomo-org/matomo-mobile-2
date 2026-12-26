@@ -1,15 +1,17 @@
 "#index": {
+    backgroundColor: '#F3F6FA',
     right: 0,
     width: 250
 }
 
 "TableView": {
-    backgroundColor: '#0e1328',
+    backgroundColor: '#FFFFFF',
     allowsSelection: true,
-    separatorColor: '#0f1429'
+    separatorColor: '#DBE3ED'
 }
 
 ".headerView": {
+    backgroundColor: '#F3F6FA',
     layout: 'vertical',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
@@ -18,25 +20,25 @@
 ".separator": {
     height: 1,
     width: Ti.UI.FILL,
-    backgroundColor: '#0f1429'
+    backgroundColor: '#DBE3ED'
 }
 
 "#siteTitle": {
+    font: {fontSize: 14, fontWeight: 'bold'},
     text: L('Mobile_TopVisitedWebsites'),
     top: 8,
-    left: 10,
+    left: 16,
     wordWrap: true,
     ellipsize: false,
-    color: '#eff0f1',
-    font: {fontSize: 13},
+    color: '#007D82',
     right: 10,
     height: Ti.UI.SIZE,
     bottom: 8,
-    textTransform: 'uppercase'
+    textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT
 },
 
 ".siteHeader": {
-    backgroundImage: 'tableviewsection_background_dark.png',
+    backgroundColor: '#F3F6FA',
     height: Ti.UI.SIZE,
 }
 
@@ -47,7 +49,6 @@
     right: 8,
     height: Ti.UI.SIZE,
 }
-
 
 ".datePicker": {
     left: 8,
@@ -65,18 +66,20 @@
 }
 
 ".websiteRow": {
+    font: {fontSize: 16},
+    backgroundColor: '#FFFFFF',
     left: 10,
-    color: '#eff0f1',
-    font: {fontSize: 14, fontWeight: 'bold'},
+    color: '#10182F',
     right: 10,
     height: Ti.UI.SIZE,
-    backgroundSelectedColor: '#212121',
+    backgroundSelectedColor: '#D9F2F1',
 }
 
 ".closeSidebar": {
+    font: {fontSize: 16, fontWeight: 'bold'},
     title: L('General_Close'),
     color: '#FFFFFF',
-    backgroundColor: '#0E1328',
+    backgroundColor: '#007D82',
     width: Ti.UI.FILL,
     height: 48,
     bubbleParent: false

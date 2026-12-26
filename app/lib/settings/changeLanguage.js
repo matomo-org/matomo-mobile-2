@@ -136,25 +136,8 @@ function onLanguageSelected (event)
 
 exports.getCurrentLanguageName = currentLanguageName;
 exports.open = function () {
-
-    var languageNames = availableLanguageNamesSortedByAlphabet();
-    var params = {
-        title: L('General_ChooseLanguage'),
-        options: languageNames
-    };
-
-    languageNames.push(L('General_Cancel'));
-    params.cancel = (languageNames.length - 1);
-
-    var langDialog = Ti.UI.createOptionDialog(params);
-
-    var currentLangIndex = currentSelectedLanguageIndex();
-    if (null !== currentLangIndex) {
-        langDialog.selectedIndex = currentLangIndex;
-    }
-
-    langDialog.addEventListener('click', onLanguageSelected);
-
-    langDialog.show();
-    langDialog = null;
+    require('settings/choice').open(
+        L('General_ChooseLanguage'), availableLanguageNamesSortedByAlphabet(),
+        currentSelectedLanguageIndex(), onLanguageSelected
+    );
 };

@@ -1,5 +1,5 @@
 "#index": {
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     backButtonTitle: L('Mobile_NavigationBack')
 }
 
@@ -12,17 +12,15 @@
     zIndex: 2, 
     width: 1, 
     top: 17, 
-    backgroundColor: '#e6e6e6', 
+    backgroundColor: '#DBE3ED',
     height: 0,
 }
-
 
 "#content": {
     top: 0,
     height: Ti.UI.FILL,
     contentHeight: 'auto',
 }
-
 
 ".innerContainer": {
     top: 0,
@@ -31,11 +29,10 @@
 }
 
 ".separator": {
-    backgroundColor: "#dcdcdc",
+    backgroundColor: "#DBE3ED",
     height: 1,
     top: 0
 }
-
 
 ".footerLogo": {
     top: 2,
@@ -45,7 +42,6 @@
     image: 'piwik_logo_light_footer.png'
 }
 
-
 "#outerContent": {
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
@@ -54,17 +50,17 @@
 }
 
 "#dimensions": {
+    backgroundColor: '#FFFFFF',
     height: Ti.UI.SIZE,
     layout: "vertical",
     top: 17,
-    left: 10,
-    right: 10,
+    left: 12,
+    right: 12,
     bottom: 10,
     borderWidth: 1,
-    borderRadius: 5,
-    borderColor: "#e6e6e6"
+    borderRadius: 14,
+    borderColor: "#DBE3ED"
 }
-
 
 ".reportConfiguratorButton[platform=ios]": {
     accessibilityLabel: L('General_Settings')

@@ -49,6 +49,7 @@ exports.open = function (Alloy) {
     }
     function cancel() {
         stopTimer();
+        if ((!visible || !active) && state.catalogBusy) clearCatalog();
         polling = false;
         generation++;
         if (current && current.abort) current.abort();
@@ -90,22 +91,91 @@ exports.open = function (Alloy) {
                 reports.fetch(account, site, state.period, finish);
         } catch (_) { finish(true); }
     }
+    var browsing = start === 'reports', metadata, revision = 0;
+    var destinations = Object.create(null);
+
+    function clearCatalog() {
+        revision++;
+        destinations = Object.create(null);
+        if (metadata) {
+            metadata.off('reset', catalogReady);
+            metadata.off('error', catalogFailed);
+            metadata.abortRunningRequests();
+            metadata = null;
+        }
+        state.catalog = null;
+        state.catalogBusy = state.catalogError = false;
+    }
+    function catalogFailed(collection) {
+        if (collection !== metadata) return;
+        clearCatalog();
+        state.catalogError = true;
+        send();
+    }
+    function catalogReady(collection) {
+        if (collection !== metadata || !state.catalogBusy) return;
+        var groups = [], categories = Object.create(null);
+        collection.models.forEach(function (item, index) {
+            var module = item.getModule(), name = item.getReportName();
+            if (!module || module === 'API' || module === 'MultiSites' || !item.getAction() ||
+                typeof name !== 'string' || !name.trim()) return;
+            var category = item.get('category');
+            var title = typeof category === 'string' && category ? category : '';
+            var id = revision + '-' + index;
+            if (!categories[title]) {
+                var group = {id: 'g' + id, title: title || require('L')('General_Reports'), items: []};
+                categories[title] = group;
+                groups.push(group);
+                group.canOpen = !!title;
+                if (title) destinations[group.id] = {reportCategory: title};
+            }
+            categories[title].items.push({id: id, title: name});
+            destinations[id] = {report: item};
+        });
+        state.catalog = groups;
+        state.catalogBusy = false;
+        send();
+    }
+    function loadCatalog(force) {
+        var account = session.getAccount(), site = session.getWebsite();
+        if (!browsing || !visible || !active || !account || !site || state.catalogBusy ||
+            (!force && (state.catalog || state.catalogError))) return;
+        clearCatalog();
+        state.catalogBusy = true;
+        send();
+        try {
+            metadata = Alloy.createCollection('piwikReports');
+            metadata.on('reset', catalogReady);
+            metadata.on('error', catalogFailed);
+            metadata.fetchAllReports(account, site);
+        } catch (_) { catalogFailed(metadata); }
+    }
+    function openReport(id) {
+        var target = destinations[id];
+        if (!target || !visible || !active || !browsing || !session.getWebsite() || !session.getAccount()) return;
+        var controller = 'report_composite';
+        if (target.report) controller = target.report.hasDimension() ?
+            'report_with_dimension' : 'report_without_dimension';
+        Alloy.createController(controller, target).open();
+    }
     function changeSite() {
+        clearCatalog();
         cancel();
         siteGeneration++;
         sites = [];
         var site = session.getWebsite(), account = session.getAccount();
         state = {name: site ? String(site.getName()) : '', period: state.period, sites: [],
-            selected: site ? String(site.getSiteId()) : '', busy: false};
+            siteRevision: siteGeneration, selected: site ? String(site.getSiteId()) : '', busy: false};
         if (account && site) {
             Ti.App.Properties.setString('ios.lastSite.' + account.id, state.selected);
         }
         if (visible) send();
+        loadCatalog();
         refreshIfNeeded();
     }
     function listSites() {
         var account = session.getAccount();
-        if (!account) return accounts();
+        if (!account || !session.getWebsite() || state.listing) return;
         var request = ++siteGeneration;
         state.listing = true;
         state.siteError = false;
@@ -155,7 +225,17 @@ exports.open = function (Alloy) {
     function action(event) {
         var value = event.value;
         switch (event.action) {
-            case 'refresh': refresh(); break;
+            case 'catalog':
+                browsing = value === '1';
+                loadCatalog();
+                break;
+            case 'retryCatalog': loadCatalog(true); break;
+            case 'report': openReport(value); break;
+            case 'realTime':
+                if (visible && active && session.getWebsite() && session.getAccount())
+                    Alloy.createController('live_visitors').open();
+                break;
+            case 'refresh': refresh(); loadCatalog(true); break;
             case 'ready':
                 ready = true;
                 if (pendingLog) refreshIfNeeded();
@@ -215,12 +295,13 @@ exports.open = function (Alloy) {
     function resume() {
         if (active) return;
         active = true;
-        if (visible) { send(); refreshIfNeeded(); }
+        if (visible) { send(); refreshIfNeeded(); loadCatalog(); }
     }
     function focus() {
         if (visible) return;
         visible = true;
         send();
+        loadCatalog();
         refreshIfNeeded();
     }
     window.addEventListener('open', focus);
@@ -228,6 +309,7 @@ exports.open = function (Alloy) {
     window.addEventListener('blur', function () { visible = false; cancel(); });
     window.addEventListener('close', function () {
         pause();
+        clearCatalog();
         siteGeneration++;
         session.off('websiteChanged', changeSite);
         Ti.App.removeEventListener('matomoAction', action);

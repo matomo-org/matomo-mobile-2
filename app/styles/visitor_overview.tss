@@ -1,4 +1,5 @@
 "TableViewRow": {
+    backgroundColor: '#FFFFFF',
     layout: 'vertical',
     hasChild: true,
     height: Ti.UI.SIZE,
@@ -11,7 +12,7 @@
 
 
 ".dateContainer": {
-    top: 8,
+    top: 12,
     layout: 'horizontal',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
@@ -28,7 +29,7 @@
     font: {fontSize: 14, fontWeight: 'bold'},
     left: 10,
     textAlign: 'left',
-    color: '#212121',
+    color: '#10182F',
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
 },
@@ -67,7 +68,7 @@
     canScale: false,
     enableZoomControls: false,
     borderWidth: 1,
-    borderColor: '#dddddd'
+    borderColor: '#DFE6EF'
 },
 
 
@@ -86,7 +87,7 @@
     width: Ti.UI.SIZE,
     left: 10,
     textAlign: 'left',
-    color: '#212121'
+    color: '#52637A'
 },
 
 ".visitorInfo[platform=ios]": {
@@ -99,7 +100,7 @@
 
 
 "#pageViews": {
-    bottom: 8,
+    bottom: 12,
 },
 
 "#pageViews[platform=ios formFactor=tablet]": {

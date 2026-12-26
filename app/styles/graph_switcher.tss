@@ -1,10 +1,10 @@
 ".container": {
-    opacity: 0.9, 
+    opacity: 1,
     visible: true,
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#bbbbbb',
+    backgroundColor: '#FFFFFF',
     height: 40,
     zIndex: 999,
 }
@@ -14,26 +14,26 @@
     top: 0,
     borderTop: false,
     borderBottom: false,
-    barColor: '#bbb',
+    barColor: '#FFFFFF',
     translucent: true,
     zIndex: 999,
     height: 20,
-    opacity: 0.7,
+    opacity: 1,
     visible: true,
-    tintColor: '#222222'
+    tintColor: '#007D82'
 }
 
 "#closeButton[platform=ios]": {
     title: L('General_Close'),
     style: Ti.UI.BUTTON_STYLE_OPTION_NEUTRAL,
-    color: '#212121'
+    color: '#007D82'
 }
 
 
 "#switchButton[platform=ios]": {
     title: ' - ',
     style: Titanium.UI.BUTTON_STYLE_FILLED,
-    color: '#212121'
+    color: '#007D82'
 }
 
 

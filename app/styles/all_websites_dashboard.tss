@@ -7,16 +7,16 @@
 "#searchBar": {
     top: 0,
     width: Ti.UI.FILL,
-    barColor: "#cccccc",
+    barColor: "#F3F6FA",
     showCancel: false,
-    tintColor: '#212121'
+    tintColor: '#007D82'
 },
 
 
 ".searchBarInnerContainer": {
-    borderRadius: 5,
-    borderColor: '#E6E6E6',
-    borderWidth: 2,
+    borderRadius: 10,
+    borderColor: '#DFE6EF',
+    borderWidth: 1,
     height: Ti.UI.SIZE,
     left: 5,
     right: 5,
@@ -29,7 +29,7 @@
 ".searchBarContainer": {
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
-    backgroundColor: '#cccccc'
+    backgroundColor: '#F3F6FA'
 }
 
 
@@ -38,7 +38,8 @@
 },
 
 "#websitesTable": {
-    separatorColor: '#e0e0e0'
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DFE6EF'
 }
 
 "#websitesTable[platform=ios]": {
@@ -50,12 +51,13 @@
     font: {fontSize: 13},
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
-    color: "#000000",
+    color: "#52637A",
     left: 0
 }
 
 
 ".quickInfoValue": {
+    color: '#10182F',
     font: {fontSize: 13},
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
@@ -73,14 +75,15 @@
 "#index[platform=ios]": {
     fullscreen: false,
     barColor: "#FFFFFF",
-    navTintColor: "#006F73",
-    titleAttributes: { color: "#0E1328" },
+    navTintColor: "#007D82",
+    titleAttributes: { color: "#10182F" },
     statusBarStyle: Ti.UI.iOS.StatusBar.DEFAULT
 },
 
-"#searchBar[platform=ios]": { barColor: "#F3F6FA", tintColor: "#006F73" },
+"#searchBar[platform=ios]": { barColor: "#F3F6FA", tintColor: "#007D82" },
 
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -92,7 +95,7 @@
 
 "#useSearchHintLabel": {
     font: {fontSize: 13},
-    color: '#888888',
+    color: '#52637A',
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
     top: 5,
@@ -117,7 +120,7 @@
 }
 
 ".websiteNameLabel[platform=ios]": {
-    left: 20, top: 16, bottom: 16, color: "#0E1328",
+    left: 20, top: 16, bottom: 16, color: "#10182F",
     font: { fontSize: 17, fontWeight: "semibold" }
 }
 
@@ -128,7 +131,7 @@
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
     visible: true,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 5
 },
 
@@ -136,7 +139,7 @@
 "#content": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 3
 },
 
@@ -150,6 +153,7 @@
 
 
 "TableViewRow[platform=ios]": {
+    backgroundColor: '#FFFFFF',
     height: Ti.UI.SIZE,
     selectionStyle: Ti.UI.iOS.TableViewCellSelectionStyle.GRAY,
 },
@@ -162,5 +166,5 @@
 
 ".shadow": {
     height: 1,
-    backgroundColor: "#cccccc"
+    backgroundColor: "#F3F6FA"
 },

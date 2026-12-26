@@ -51,9 +51,31 @@ const act = (action,value)=>events.matomoAction({action,value});
 site=model(1);
 owner={id:'account'};
 vm.runInNewContext(fs.readFileSync('app/lib/iosDashboard.js','utf8'), context);
+let metadata, args;
+const entry = (name, dimension, module = 'Plugin') => ({
+    get: key => key === 'category' ? 'Custom' : null,
+    getReportName: () => name, getModule: () => module, getAction: () => dimension ? 'rows' : 'get',
+    hasDimension: () => dimension, privateField: 'never-bridge-this'
+});
 const alloy = {
-    createCollection() {return {fetchWebsites(_,params){list=params;}};},
-    createController(name){return {open(){legacy=name; opens++;}};}
+    createCollection(name) {
+        if (name === 'piwikReports') {
+            const callbacks = {};
+            metadata = {
+                on(event, fn) { callbacks[event] = fn; },
+                off(event) { delete callbacks[event]; },
+                abortRunningRequests() { this.aborted = true; },
+                fetchAllReports(account, website) {
+                    assert.equal(account, owner);
+                    assert.equal(website, site);
+                    this.finish = callbacks.reset;
+                    this.fail = callbacks.error;
+                }
+            };
+            return metadata;
+        }
+        return {fetchWebsites(_,params){list=params;}};},
+    createController(name, options){args=options;return {open(){legacy=name; opens++;}};}
 };
 context.exports.open(alloy);
 handlers.open();
@@ -68,9 +90,20 @@ act('period','yesterday');
 assert(requests[0].aborted);
 requests[0].cb(null,{stale:true});
 assert(!sent.at(-1).report);
+const initialRevision = sent.at(-1).siteRevision;
 act('sites');
+const pendingList = list;
+act('sites');
+assert.equal(list,pendingList);
+list.error();
+assert.ok(sent.at(-1).siteError);
+act('sites');
+assert.equal(sent.at(-1).siteError,false);
 list.success({models:[site,model(2)]});
 act('select','2');
+assert.notEqual(sent.at(-1).siteRevision,initialRevision);
+pendingList.success({models:[model(1)]});
+assert.deepEqual(sent.at(-1).sites,[]);
 assert(requests[1].aborted);
 assert.equal(requests[2].s.getSiteId(),2);
 assert.equal(requests[2].period,'yesterday');
@@ -117,6 +150,45 @@ tick();
 act('live','0');
 assert(requests.at(-1).aborted);
 assert.ok(!timer);
+assert.equal(metadata, undefined);
+act('catalog','1');
+const first = metadata;
+act('catalog','1');
+assert.equal(metadata,first);
+assert.ok(sent.at(-1).catalogBusy);
+first.fail(first);
+assert.ok(sent.at(-1).catalogError);
+act('retryCatalog');
+metadata.models = [];
+metadata.finish(metadata);
+assert.deepEqual(sent.at(-1).catalog, []);
+act('retryCatalog');
+const rows = entry('Same title',true), totals = entry('Same title',false);
+metadata.models = [rows, totals, entry('Hidden', true, 'API'), entry('Hidden', true, 'MultiSites')];
+metadata.finish(metadata);
+const group = sent.at(-1).catalog[0];
+assert.equal(group.title,'Custom');
+assert.equal(group.items.length,2);
+assert.ok(!JSON.stringify(sent).includes('never-bridge-this'));
+act('report',group.id);
+assert.equal(legacy,'report_composite');
+assert.equal(args.reportCategory,'Custom');
+act('report',group.items[0].id);
+assert.equal(legacy,'report_with_dimension');
+assert.equal(args.report,rows);
+act('report',group.items[1].id);
+assert.equal(legacy,'report_without_dimension');
+assert.equal(args.report,totals);
+act('realTime');
+assert.equal(legacy,'live_visitors');
+const previous = metadata, count = opens;
+session.setWebsite(model(3),owner);
+assert.ok(previous.aborted);
+previous.finish(previous);
+act('report',group.items[0].id);
+assert.equal(opens,count);
+assert.ok(!sent.at(-1).catalog);
+assert.ok(sent.at(-1).catalogBusy);
 act('classic');
 assert.equal(legacy,'report_composite');
 handlers.close();
@@ -130,6 +202,7 @@ for (const screen of ['reports','live','visits']) {
     act('ready');
     act('ready');
     assert.equal(sent.at(-1).start,screen);
+    if (screen === 'reports') assert.ok(sent.at(-1).catalogBusy);
     assert.equal(sent.at(-1).seconds,5);
     if (screen === 'visits') {
         assert.equal(requests.length,before);
@@ -183,3 +256,19 @@ assert.equal(listeners.size, 3);
 log.unregisterEvents();
 assert.equal(listeners.size, 0);
 console.log('Visitor log releases site, date and segment listeners');
+
+const dashboard = fs.readFileSync('native/ios/Dashboard.swift','utf8');
+assert.match(dashboard,/Menu \{ siteOptions \} label:/);
+assert.match(dashboard,/Menu \{ periodOptions \} label:/);
+assert.match(dashboard,/TextField\("Search sites"/);
+assert.match(dashboard,/TextField\("Search reports and categories"/);
+assert.match(dashboard,/Menu\("Choose site"/);
+assert.match(dashboard,/Menu\("Period"/);
+assert.doesNotMatch(dashboard,/panel = \.(sites|dates|options|appearance)/);
+const preferencesView = dashboard.slice(dashboard.indexOf('var more: some View'),dashboard.indexOf('func sheet('));
+for (const label of ['Live refresh interval','Start screen','Appearance']) {
+    assert.ok(preferencesView.includes('Picker("' + label + '"'));
+}
+assert.equal(preferencesView.match(/\.pickerStyle\(\.menu\)/g).length,3);
+assert.doesNotMatch(dashboard.slice(dashboard.indexOf('func sheet(')), /Picker\(|case \.(dates|sites|appearance|options):/);
+console.log('Dashboard catalog, anchored menus and preference picker checks passed');

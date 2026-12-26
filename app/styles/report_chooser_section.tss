@@ -1,5 +1,5 @@
 "#index": {
-    backgroundImage: 'tableviewsection_background_dark.png',
+    backgroundColor: '#F3F6FA',
     height: Ti.UI.SIZE,
 }
 
@@ -8,17 +8,14 @@
 }
 
 "#title": {
+    font: {fontSize: 14, fontWeight: 'bold'},
     top: 8,
-    left: 10,
+    left: 16,
     wordWrap: true,
     ellipsize: false,
-    color: '#eff0f1',
-    font: {fontSize: 13},
+    color: '#007D82',
     right: 10,
     height: Ti.UI.SIZE,
     bottom: 8,
-    textTransform: 'uppercase'
-}
-"#title[platform=ios]": {
-    left: 15,
+    textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT
 }

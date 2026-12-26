@@ -41,7 +41,11 @@ function makeValidateSslSettingBackwardsCompatibleForPre2_1_0Users(settings)
 
 (function () {
     var settings = Alloy.createCollection('AppSettings').settings();
-    settings.on('change:reportDate', updateReportDate);
+    settings.on('change', function () {
+        if (settings.hasChanged('reportPeriod') || settings.hasChanged('reportDate')) {
+            updateReportDate();
+        }
+    });
     updateReportDate();
 
     makeValidateSslSettingBackwardsCompatibleForPre2_1_0Users(settings);

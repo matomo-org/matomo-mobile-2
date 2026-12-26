@@ -34,4 +34,5 @@ exports.update = function (processedReportCollection) {
     var selectedMetricName = processedReport.getMetricName();
     
     $.name.text = selectedMetricName;
+    $.getView().accessibilityLabel = require('L')('Mobile_ChooseMetric') + ', ' + selectedMetricName;
 };
