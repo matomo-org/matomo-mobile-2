@@ -55,7 +55,7 @@ const session = {
     getWebsite: () => site, getAccount: () => owner, resetSegment() {},
     setWebsite(value, account) { site=value; owner=account; if (handlers.websiteChanged) handlers.websiteChanged(); },
     on(name, fn) {
-        if (name === 'websiteChanged' && !handlers[name]) handlers[name] = fn;
+        if ((name === 'websiteChanged' || name === 'accountChanged') && !handlers[name]) handlers[name] = fn;
         else detailListeners[name] = fn;
     },
     off(name, fn) {
@@ -70,7 +70,32 @@ const reports = {
     requests.push(job);
     return job;
 }};
+const visitInstances = [];
+const nativeVisits = {create(current, publish) {
+    assert.equal(current,session);
+    const instance = {
+        publish, calls:[], pauses:0, resumes:0, disposed:false,
+        open(mode) {
+            this.data = {mode,busy:false,error:false,period:'Today',segment:'All visits',
+                canOlder:true,canNewer:false,counters:[{title:'Visits',value:'1'}],
+                rows:[{id:'row1',title:'Demo',subtitle:'Direct',time:'12:00'}],selected:null};
+            publish(this.data);
+        },
+        action(name,value) {
+            this.calls.push([name,value]);
+            if (name === 'visitClose') return publish(null);
+            if (name === 'visitSelect') this.data.selected = {title:'Demo',fields:[],actions:[{title:'Page',value:'Home'}]};
+            if (name === 'visitBack') this.data.selected = null;
+            publish(this.data);
+        },
+        pause() { this.pauses++; }, resume() { this.resumes++; },
+        dispose() { this.disposed = true; publish(null); }
+    };
+    visitInstances.push(instance);
+    return instance;
+}};
 const context = {exports:{}, require(name) {
+    if (name==='nativeVisits') return nativeVisits;
     if (name==="L") return key => key;
     if (name==='mobilePreferences') return preferences;
     if (name==='nativeReports') return native.exports;
@@ -287,11 +312,28 @@ act('report',group.items[1].id);
 act('detailAdvanced');
 assert.equal(legacy,'report_without_dimension');
 assert.equal(args.report,totals);
+act('detailClose');
+const openedBeforeLive = opens;
 act('realTime');
+const liveVisits = visitInstances.at(-1);
+assert.equal(sent.at(-1).visits.mode,'live');
+assert.equal(opens,openedBeforeLive);
+act('visitSelect','row1');
+assert.equal(sent.at(-1).visits.selected.actions[0].value,'Home');
+act('visitBack');
+assert.equal(sent.at(-1).visits.selected,null);
+act('visitOlder');
+act('visitNewer');
+act('visitRefresh');
+assert.deepEqual(liveVisits.calls,[['visitSelect','row1'],['visitBack',''],['visitOlder',''],['visitNewer',''],['visitRefresh','']]);
+act('visitAdvanced');
 assert.equal(legacy,'live_visitors');
 const previous = metadata, count = opens;
 session.setWebsite(model(3),owner);
 assert.ok(previous.aborted);
+assert.ok(liveVisits.disposed);
+liveVisits.publish(liveVisits.data);
+assert.equal(sent.at(-1).visits,null);
 previous.finish(previous);
 assert.ok(pages.at(-1).request.aborted);
 pages.at(-1).options.success();
@@ -321,20 +363,61 @@ for (const screen of ['reports','live','visits']) {
     assert.equal(sent.at(-1).seconds,5);
     if (screen === 'visits') {
         assert.equal(requests.length,before);
+        assert.equal(sent.at(-1).visits.mode,'log');
+        assert.equal(opens,opened);
+        const log = visitInstances.at(-1);
+        act('visitSegment');
+        assert.equal(sent.at(-1).filterFailed,true);
+        act('visitDate');
+        assert.deepEqual(filters.slice(-2),['detailSegment','detailDate']);
+        events.pause();
+        handlers.focus();
+        assert.equal(log.pauses,1);
+        assert.equal(log.resumes,0);
+        events.resume();
+        assert.equal(log.resumes,1);
+        assert.equal(sent.at(-1).filterFailed,false);
+        assert.equal(requests.length,before);
+        act('visitAdvanced');
         assert.equal(legacy,'visitor_log');
         assert.equal(opens,opened+1);
-        handlers.blur();
-        handlers.focus();
-        assert.equal(opens,opened+1);
+        act('visitClose');
+        assert.ok(log.disposed);
+        assert.equal(sent.at(-1).visits,null);
     }
     assert.equal(requests.length,before+1);
     requests.at(-1).cb(null,{series:[]});
     assert.equal(!!timer,screen==='live');
+    if (screen === 'live') {
+        tick();
+        const poll = requests.at(-1);
+        act('realTime');
+        assert.ok(poll.aborted);
+        poll.cb(null,{visitors:999});
+        act('refresh');
+        events.pause();
+        events.resume();
+        assert.ok(!timer);
+        assert.equal(requests.at(-1),poll);
+        act('visitClose');
+        assert.ok(timer);
+    }
     act('start',screen === 'reports' ? 'live' : 'visits');
     assert.equal(!!timer,screen==='live','changing the next start leaves the current tab alone');
     handlers.close();
     assert.ok(!timer);
 }
+context.exports.open(alloy);
+handlers.open();
+act('ready');
+const logoutVisits = visitInstances.at(-1);
+owner = null;
+handlers.accountChanged();
+assert.ok(logoutVisits.disposed);
+logoutVisits.publish(logoutVisits.data);
+assert.equal(sent.at(-1).visits,null);
+assert.equal(sent.at(-1).name,'');
+handlers.close();
 session.setWebsite(null,null);
 context.exports.open(alloy);
 handlers.open();
@@ -384,6 +467,13 @@ for (const name of ['Close','Back','Retry','Metric','Child','More','Date','Segme
     assert.ok(dashboard.includes('"detail' + name + '"'));
 }
 assert.ok(dashboard.includes('.accessibilityValue(Text(row.value))'));
+const visitView = dashboard.slice(dashboard.indexOf('private struct VisitPage:'),dashboard.indexOf('private struct Dashboard:'));
+for (const name of ['Close','Back','Refresh','Older','Newer','Select','Date','Segment','Advanced']) {
+    assert.ok(visitView.includes('"visit' + name + '"'));
+}
+assert.match(visitView,/Search loaded visits/);
+assert.match(visitView,/selected.actions/);
+assert.match(visitView,/visits.counters/);
 const viewer = dashboard.slice(dashboard.indexOf('private struct ReportGraph:'), dashboard.indexOf('private struct ReportPage:'));
 for (const fragment of ['"detailGraph", section.id + "|" + value', '"detailGraphMetric", section.id + "|" + choice',
     'Data(base64Encoded:', 'UIImage(data:', 'MagnifyGesture()', '.rotationEffect(', '.onTapGesture',

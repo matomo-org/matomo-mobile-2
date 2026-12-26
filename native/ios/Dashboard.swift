@@ -79,7 +79,22 @@ private struct ReportDetail: Decodable {
     let sections: [Section]
 }
 
+private struct VisitState: Decodable {
+    struct Field: Decodable { let title, value: String }
+    struct Row: Decodable, Identifiable { let id, title, subtitle, time: String }
+    struct Selection: Decodable {
+        let title: String
+        let fields, actions: [Field]
+    }
+    let mode, period, segment: String
+    let busy, error, canOlder, canNewer: Bool
+    let counters: [Field]
+    let rows: [Row]
+    let selected: Selection?
+}
+
 private struct ScreenData: Decodable {
+    let visits: VisitState?
     let filterFailed: Bool?
     let detail: ReportDetail?
     let catalog: [CatalogGroup]?
@@ -445,6 +460,133 @@ private struct ReportCard: View {
 }
 
 @available(iOS 17.0, *)
+private struct VisitPage: View {
+    let visits: VisitState
+    let filterFailed: Bool
+    let action: (String, String) -> Void
+    @State private var query = ""
+    private var title: String { visits.mode == "live" ? "Live visitors" : "Visitor log" }
+    private var background: Color { Color(uiColor: .secondarySystemBackground) }
+    private var matches: [VisitState.Row] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty { return visits.rows }
+        return visits.rows.filter {
+            $0.title.localizedStandardContains(term) || $0.subtitle.localizedStandardContains(term)
+                || $0.time.localizedStandardContains(term)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                if visits.selected != nil {
+                    Button("Back", systemImage: "chevron.left") { action("visitBack", "") }
+                }
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if visits.busy { ProgressView().accessibilityLabel("Loading visits") }
+                Button("Close") { action("visitClose", "") }
+            }.frame(minHeight: 44)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Button("Refresh", systemImage: "arrow.clockwise") { action("visitRefresh", "") }
+                    Button("Date", systemImage: "calendar") { action("visitDate", "") }
+                    Button("Segment", systemImage: "line.3.horizontal.decrease.circle") { action("visitSegment", "") }
+                    Button("Advanced", systemImage: "slider.horizontal.3") { action("visitAdvanced", "") }
+                }.buttonStyle(.bordered).disabled(visits.busy).frame(minHeight: 44)
+            }
+            if filterFailed { Text("Couldn’t open filter. Try again.").font(.footnote) }
+            if visits.error {
+                Button("Couldn’t load visits. Retry", systemImage: "arrow.clockwise") {
+                    action("visitRefresh", "")
+                }.disabled(visits.busy).frame(minHeight: 44)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if !visits.period.isEmpty { Label(visits.period, systemImage: "calendar").font(.subheadline) }
+                    if !visits.segment.isEmpty { Label(visits.segment, systemImage: "person.2").font(.subheadline) }
+                    if let selected = visits.selected {
+                        timeline(selected)
+                    } else {
+                        visitorList
+                    }
+                }.padding(.vertical, 8)
+            }.scrollDismissesKeyboard(.immediately).id(visits.selected != nil)
+        }.padding(.horizontal)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { action(visits.selected == nil ? "visitClose" : "visitBack", "") }
+    }
+
+    @ViewBuilder private var visitorList: some View {
+        let rows = matches
+        if !visits.counters.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 135))]) {
+                ForEach(0..<visits.counters.count, id: \.self) { index in
+                    let counter = visits.counters[index]
+                    VStack(alignment: .leading) {
+                        Text(counter.title).font(.subheadline).foregroundStyle(.secondary)
+                        Text(counter.value).font(.title2.bold()).monospacedDigit()
+                    }.padding().frame(maxWidth: .infinity, alignment: .leading)
+                        .background(background, in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        TextField("Search loaded visits", text: $query).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+        if rows.isEmpty && !visits.busy && !visits.error {
+            Text(visits.rows.isEmpty ? "No visits available" : "No matching visits").foregroundStyle(.secondary)
+        }
+        ForEach(rows) { row in
+            Button { action("visitSelect", row.id) } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.title).font(.headline)
+                        Text(row.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                        Text(row.time).font(.caption).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }.padding().background(background, in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain).accessibilityHint("Show visit details and actions")
+        }
+        if visits.canNewer || visits.canOlder {
+            HStack {
+                Button("Newer visits", systemImage: "chevron.left") { action("visitNewer", "") }
+                    .disabled(!visits.canNewer)
+                Spacer()
+                Button("Older visits", systemImage: "chevron.right") { action("visitOlder", "") }
+                    .disabled(!visits.canOlder)
+            }.frame(minHeight: 44).disabled(visits.busy)
+        }
+    }
+
+    @ViewBuilder private func timeline(_ selected: VisitState.Selection) -> some View {
+        Text(selected.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        ForEach(0..<selected.fields.count, id: \.self) { index in
+            let field = selected.fields[index]
+            LabeledContent(field.title, value: field.value).accessibilityElement(children: .combine)
+        }
+        Text("Visit actions").font(.headline).accessibilityAddTraits(.isHeader)
+        if selected.actions.isEmpty { Text("No recorded actions").foregroundStyle(.secondary) }
+        ForEach(0..<selected.actions.count, id: \.self) { index in
+            let item = selected.actions[index]
+            HStack(alignment: .top) {
+                VStack(spacing: 3) {
+                    Circle().fill(teal).frame(width: 10, height: 10)
+                    if index + 1 < selected.actions.count { Rectangle().fill(teal).frame(width: 2) }
+                }.padding(.top, 5).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).fontWeight(.semibold)
+                    Text(item.value).foregroundStyle(.secondary)
+                }.padding(.bottom, 8)
+            }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+        }
+    }
+}
+
+@available(iOS 17.0, *)
 private struct Dashboard: View {
     @ObservedObject var model: DashboardState
     @Environment(\.colorScheme) var scheme
@@ -491,10 +633,13 @@ private struct Dashboard: View {
                 }.tabItem { Label(labels[index], systemImage: icons[index]) }.tag(index)
             }
         }
-        .allowsHitTesting(graphSection == nil)
-        .accessibilityHidden(graphSection != nil)
+        .allowsHitTesting(graphSection == nil && data.visits == nil)
+        .accessibilityHidden(graphSection != nil || data.visits != nil)
         .overlay {
-            if let section = graphSection, let graph = section.graph {
+            if let visits = data.visits {
+                VisitPage(visits: visits, filterFailed: data.filterFailed == true, action: model.action)
+                    .id(data.siteRevision)
+            } else if let section = graphSection, let graph = section.graph {
                 ReportGraph(section: section, graph: graph, fullscreen: true, busy: data.detail?.busy == true,
                             action: model.action, toggle: { graphID = nil })
                     .id(section.id)
@@ -582,6 +727,10 @@ private struct Dashboard: View {
                             Label("Refresh failed. Try again", systemImage: "arrow.clockwise")
                                 .foregroundStyle(accent).frame(minHeight: 44)
                         }
+                    }
+                    if index == 1 {
+                        command("Live visitors", "antenna.radiowaves.left.and.right") { model.action("realTime") }
+                        command("Visitor log", "person.2") { model.action("visits") }
                     }
                     if index == 1, let activity = data.activity {
                         live(activity)

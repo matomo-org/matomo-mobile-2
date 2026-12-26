@@ -18,6 +18,8 @@ exports.open = function (Alloy) {
     var current, generation = 0, timer, active = false, visible = false, live = start === 'live';
     var sites = [], siteRequest, siteGeneration = 0;
 
+    var visitsProvider, visitsPaused = false;
+
     function send() {
         state.start = start;
         state.seconds = seconds;
@@ -30,17 +32,18 @@ exports.open = function (Alloy) {
     // Only schedule the next poll after the current request completes.
     function schedule() {
         stopTimer();
-        if (live && visible && active && !state.busy && session.getWebsite() && session.getAccount()) {
+        if (!visitsProvider && live && visible && active && !state.busy && session.getWebsite() && session.getAccount()) {
             timer = setTimeout(function () {
                 if (live) refresh(true);
             }, seconds * 1000);
         }
     }
     function refreshIfNeeded() {
+        if (visitsProvider) return;
         if (pendingLog) {
             if (ready && visible && active) {
                 pendingLog = false;
-                if (session.getWebsite() && session.getAccount()) return visitorLog();
+                if (session.getWebsite() && session.getAccount()) return openVisits('log');
             } else return;
         }
         var stamp = live ? state.liveUpdated : state.updated;
@@ -58,7 +61,7 @@ exports.open = function (Alloy) {
     }
     function refresh(liveOnly) {
         var site = session.getWebsite(), account = session.getAccount();
-        if (!active || !visible || !site || !account || state.busy) return;
+        if (visitsProvider || !active || !visible || !site || !account || state.busy) return;
         stopTimer();
         var request = ++generation;
         state.busy = true;
@@ -151,7 +154,7 @@ exports.open = function (Alloy) {
     }
     function loadCatalog(force) {
         var account = session.getAccount(), site = session.getWebsite();
-        if (!browsing || !visible || !active || !account || !site || state.catalogBusy ||
+        if (visitsProvider || !browsing || !visible || !active || !account || !site || state.catalogBusy ||
             (!force && (state.catalog || state.catalogError))) return;
         clearCatalog();
         state.catalogBusy = true;
@@ -204,14 +207,19 @@ exports.open = function (Alloy) {
             'report_with_dimension' : 'report_without_dimension';
         Alloy.createController(controller, target).open();
     }
+    function accountChanged() {
+        // Logout can precede websiteChanged, including while a chooser is open.
+        if (!session.getAccount()) changeSite();
+    }
     function changeSite() {
+        disposeVisits();
         disposeReport();
         clearCatalog();
         cancel();
         siteGeneration++;
         sites = [];
-        var site = session.getWebsite(), account = session.getAccount();
-        state = {detail: null, name: site ? String(site.getName()) : '', period: state.period, sites: [],
+        var account = session.getAccount(), site = account && session.getWebsite();
+        state = {visits: null, detail: null, name: site ? String(site.getName()) : '', period: state.period, sites: [],
             siteRevision: siteGeneration, selected: site ? String(site.getSiteId()) : '', busy: false};
         if (account && site) {
             Ti.App.Properties.setString('ios.lastSite.' + account.id, state.selected);
@@ -263,13 +271,58 @@ exports.open = function (Alloy) {
         if (!session.getWebsite()) return accounts();
         Alloy.createController('report_composite').open();
     }
-    function visitorLog() {
-        if (!visible || !active || !session.getWebsite() || !session.getAccount()) return;
-        visible = false;
+    function disposeVisits() {
+        var old = visitsProvider;
+        visitsProvider = null;
+        visitsPaused = false;
+        state.visits = null;
+        state.filterFailed = false;
+        if (old) old.dispose();
+    }
+    function openVisits(mode) {
+        if (visitsProvider || provider || !visible || !active || !session.getWebsite() || !session.getAccount()) return;
         cancel();
-        Alloy.createController('visitor_log').open();
+        var instance = require('nativeVisits').create(session, function (visits) {
+            if (visitsProvider !== instance) return;
+            state.visits = visits;
+            if (visits === null) disposeVisits();
+            if (!visible || !active) return;
+            send();
+            if (!visitsProvider) {
+                loadCatalog();
+                refreshIfNeeded();
+            }
+        });
+        visitsProvider = instance;
+        instance.open(mode);
+    }
+    function suspendVisits() {
+        if (!visitsProvider || visitsPaused) return;
+        visitsPaused = true;
+        visitsProvider.pause();
+    }
+    function visitAction(name, value) {
+        if (!visible || !active || visitsPaused || !state.visits) return;
+        if (name === 'visitAdvanced') {
+            Alloy.createController(state.visits.mode === 'live' ? 'live_visitors' : 'visitor_log').open();
+        } else if (name === 'visitDate' || name === 'visitSegment') {
+            state.filterFailed = !require('reportFilters').open(session,
+                name === 'visitDate' ? 'detailDate' : 'detailSegment');
+            if (visible) send();
+        } else {
+            visitsProvider.action(name, value || '');
+        }
     }
     function action(event) {
+        if (visitsProvider) {
+            switch (event.action) {
+                case 'visitClose': case 'visitBack': case 'visitRefresh':
+                case 'visitOlder': case 'visitNewer': case 'visitSelect':
+                case 'visitDate': case 'visitSegment': case 'visitAdvanced':
+                    visitAction(event.action, event.value);
+            }
+            return;
+        }
         var value = event.value;
         switch (event.action) {
             case 'detailClose': case 'detailBack': case 'detailRetry':
@@ -285,16 +338,13 @@ exports.open = function (Alloy) {
                 break;
             case 'retryCatalog': loadCatalog(true); break;
             case 'report': openReport(value); break;
-            case 'realTime':
-                if (visible && active && session.getWebsite() && session.getAccount())
-                    Alloy.createController('live_visitors').open();
-                break;
+            case 'realTime': openVisits('live'); break;
             case 'refresh': refresh(); loadCatalog(true); break;
             case 'ready':
                 ready = true;
                 if (pendingLog) refreshIfNeeded();
                 break;
-            case 'visits': visitorLog(); break;
+            case 'visits': openVisits('log'); break;
             case 'seconds':
                 if (intervals.indexOf(Number(value)) < 0 || seconds === Number(value)) return;
                 if (!preferences.setSeconds(Number(value))) return;
@@ -345,27 +395,40 @@ exports.open = function (Alloy) {
                 break;
         }
     }
-    function pause() { active = false; cancel(); }
+    function pause() { active = false; suspendVisits(); cancel(); }
+    function restore() {
+        if (!visible || !active) return;
+        send();
+        if (visitsProvider) {
+            if (visitsPaused) {
+                visitsPaused = false;
+                visitsProvider.resume();
+            }
+            return;
+        }
+        loadCatalog();
+        refreshIfNeeded();
+    }
     function resume() {
         if (active) return;
         active = true;
-        if (visible) { send(); refreshIfNeeded(); loadCatalog(); }
+        restore();
     }
     function focus() {
         if (visible) return;
         visible = true;
-        send();
-        loadCatalog();
-        refreshIfNeeded();
+        restore();
     }
     window.addEventListener('open', focus);
     window.addEventListener('focus', focus);
-    window.addEventListener('blur', function () { visible = false; cancel(); });
+    window.addEventListener('blur', function () { visible = false; suspendVisits(); cancel(); });
     window.addEventListener('close', function () {
         pause();
+        disposeVisits();
         disposeReport();
         clearCatalog();
         siteGeneration++;
+        session.off('accountChanged', accountChanged);
         session.off('websiteChanged', changeSite);
         Ti.App.removeEventListener('matomoAction', action);
         Ti.App.removeEventListener('pause', pause);
@@ -376,6 +439,7 @@ exports.open = function (Alloy) {
     Ti.App.addEventListener('matomoAction', action);
     Ti.App.addEventListener('pause', pause);
     Ti.App.addEventListener('resume', resume);
+    session.on('accountChanged', accountChanged);
     session.on('websiteChanged', changeSite);
     changeSite();
     resume();
