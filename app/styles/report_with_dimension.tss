@@ -44,3 +44,7 @@
     image: 'piwik_logo_light_footer.png'
 }
 
+
+".reportConfiguratorButton[platform=ios]": {
+    accessibilityLabel: L('General_Settings')
+}

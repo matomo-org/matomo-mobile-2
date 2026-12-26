@@ -42,3 +42,12 @@
     backgroundColor: '#0f1429'
 }
 
+
+".closeSidebar": {
+    title: L('General_Close'),
+    color: '#FFFFFF',
+    backgroundColor: '#0E1328',
+    width: Ti.UI.FILL,
+    height: 48,
+    bubbleParent: false
+}

@@ -65,3 +65,7 @@
     borderColor: "#e6e6e6"
 }
 
+
+".reportConfiguratorButton[platform=ios]": {
+    accessibilityLabel: L('General_Settings')
+}

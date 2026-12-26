@@ -143,3 +143,7 @@
 "#advanced": {
     title: L('Mobile_Advanced')
 }
+
+".reportChooserButton[platform=ios]": {
+    accessibilityLabel: L('Mobile_ChooseReport')
+}

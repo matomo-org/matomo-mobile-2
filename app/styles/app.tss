@@ -33,6 +33,8 @@
 
 ".fakeButtonThatHidesBackButton": {
     backgroundImage: "blank.png",
+    accessibilityHidden: true,
+    enabled: false,
     width: 32,
     height: 32
 }

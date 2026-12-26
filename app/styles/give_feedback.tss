@@ -13,3 +13,7 @@
 "#feedbackTable[platform=ios]": {
     style: Ti.UI.iOS.TableViewStyle.GROUPED
 }
+
+".reportChooserButton[platform=ios]": {
+    accessibilityLabel: L('Mobile_ChooseReport')
+}

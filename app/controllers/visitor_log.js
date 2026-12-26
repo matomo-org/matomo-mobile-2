@@ -28,7 +28,7 @@ function unregisterEvents()
 {
     var session = require('session');
     session.off('websiteChanged', onWebsiteChanged);
-    session.off('reportDateChanged', onSegmentChanged);
+    session.off('reportDateChanged', onDateChanged);
     session.off('segmentChanged', onSegmentChanged);
 }
 

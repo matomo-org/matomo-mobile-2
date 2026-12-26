@@ -47,6 +47,14 @@ function query(params) {
 }
 
 exports.fetch = function (account, site, period, callback) {
+    return load(account, site, period, callback, false);
+};
+
+exports.fetchLive = function (account, site, callback) {
+    return load(account, site, 'today', callback, true);
+};
+
+function load(account, site, period, callback, liveOnly) {
     var id = site.getSiteId(), token = account.get('tokenAuth'), url = account.get('accessUrl');
     var days = {today:1, yesterday:1, last7:7, last30:30}[period];
     var stopped = false, client;
@@ -72,7 +80,8 @@ exports.fetch = function (account, site, period, callback) {
                 var rows;
                 try { rows = JSON.parse(http.responseText); } catch (_) { return failure(); }
                 if (http.status !== 200 || !Array.isArray(rows) || rows.length !== urls.length ||
-                    account.get('tokenAuth') !== token || account.get('accessUrl') !== url) return failure();
+                    account.get('tokenAuth') !== token || account.get('accessUrl') !== url ||
+                    account.get('active') === false || site.getSiteId() !== id) return failure();
                 success(rows);
             };
             http.open('POST', url);
@@ -82,6 +91,20 @@ exports.fetch = function (account, site, period, callback) {
     }
     if (!Number.isInteger(days) || !count(id) || !token || !/^https:\/\//i.test(url) ||
         account.get('active') === false) return fail();
+    var handle = {abort:function () { stopped = true; if (client) client.abort(); }};
+    var liveQueries = [
+        {method:'Live.getCounters', lastMinutes:5},
+        {method:'Live.getLastVisitsDetails', minTimestamp:Math.floor(Date.now()/1000)-300,
+            filter_limit:101, doNotFetchActions:1, language:'en'}
+    ];
+    if (liveOnly) {
+        request(liveQueries, function (r) {
+            var live = liveData(r[0], r[1], Math.floor(Date.now()/1000));
+            if (live.visitors === null) return fail();
+            finish(null, live);
+        }, fail);
+        return handle;
+    }
     function report(method) {
         return {method:method, date:period, period:days === 1 ? 'day' : 'range'};
     }
@@ -93,9 +116,7 @@ exports.fetch = function (account, site, period, callback) {
     var length = days === 1 ? 7 : days;
     var span = Math.max(length, days * 2) + offset;
     request([report('VisitsSummary.get'), report('Actions.get'), pages, report('Referrers.getReferrerType'),
-        {method:'Live.getCounters', lastMinutes:5},
-        {method:'Live.getLastVisitsDetails', minTimestamp:Math.floor(Date.now()/1000)-300,
-            filter_limit:101, doNotFetchActions:1, language:'en'},
+        liveQueries[0], liveQueries[1],
         {method:'VisitsSummary.get', period:'day', date:'last'+span, columns:'nb_uniq_visitors'}
     ], function (r) {
         if (!r[0] || count(r[0].nb_visits) === null) return fail();
@@ -121,5 +142,5 @@ exports.fetch = function (account, site, period, callback) {
         request([{method:'VisitsSummary.get',period:'range',date:dates[0]+','+dates[days-1]}],
             function (prev) { compare(count(prev[0] && prev[0].nb_uniq_visitors)); }, done);
     }, fail);
-    return {abort:function () { stopped = true; if (client) client.abort(); }};
-};
+    return handle;
+}

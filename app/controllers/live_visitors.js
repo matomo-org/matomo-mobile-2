@@ -10,7 +10,7 @@ function L(key)
     return require('L')(key);
 }
 
-var refreshIntervalInMs = 45000;
+var refreshIntervalInMs = require('mobilePreferences').getSeconds(45) * 1000;
 var refreshTimer = null;
 $.emptyData = new (require('ui/emptydata'));
 

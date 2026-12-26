@@ -31,3 +31,11 @@
     showVerticalScrollIndicator: true
 }
 
+
+".reportChooserButton[platform=ios]": {
+    accessibilityLabel: L('Mobile_ChooseReport')
+}
+
+".reportConfiguratorButton[platform=ios]": {
+    accessibilityLabel: L('General_Settings')
+}

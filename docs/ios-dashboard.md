@@ -19,6 +19,10 @@ ti sdk list
 Run these commands at the root of the checkout. The simulator build does not require a device, an analytics account or a distribution certificate.
 
 ```sh
+node tests/mobilePreferences.test.js
+node tests/liveRefresh.test.js
+node tests/visitorAddress.test.js
+node tests/ios/menuAccessibility.js
 node tests/ios/dashboard.js
 node tests/ios/reports.js
 node tests/ios/widgets.js
@@ -38,7 +42,16 @@ After site selection, Alloy retains the account and authenticated requests. Only
 
 Open a site in the app before configuring a widget. Each widget has its own site selection. Last Visits also stores a period per instance. Sites opened in the current session refresh approximately once per minute while the app is in the foreground. WidgetKit controls display refresh. An expired entry prompts the user to refresh in the app.
 
+## Dashboard preferences
+
+On iPhone, open **More** to choose the start screen and Live refresh interval. The choices are local to the device and shared across sites. Home is the default. Live and Reports select the corresponding native tab. Visitor log opens the existing Alloy controller once after site selection, using the current account, site, segment and classic report date. Returning opens Home. You can also open Visitor log directly from More. Changing the preference takes effect the next time the dashboard opens.
+
+Live defaults to 60 seconds. Choose 5, 10, 15, 30, 45, 60, 90 or 120 seconds. The classic Live report keeps its 45-second default until an interval is saved. The initial dashboard load includes historical reports. Each automatic poll requests just the five-minute counters and recent visit details in one bulk request. The next interval starts after completion, including after a failed poll. Slow connections increase the time between updates. Live and historical timestamps are independent. Leaving Live stops polling. Losing focus, backgrounding or closing cancels dashboard requests and clears the polling timer. Widget summaries have their own foreground refresh schedule.
+
 ## Manual checks and limitations
+
+- With VoiceOver, change both pickers, restart and verify each start screen. Return from Visitor log and change the date once. Verify the closed log does not refresh. Check site and period labels, daily visitor values, channel names and counts, and the Close button and escape gesture on sheets. Verify that both classic sidebars can be dismissed.
+- Select five seconds and monitor request counts on a test server without capturing request bodies. Check one live poll at a time, retry after failure, no historical queries from the timer and no polling after leaving Live or putting the app in the background. Resume twice and check that the interval does not accelerate. Offline tests cover scheduling and generated labels. VoiceOver behavior and interactive navigation require a running app.
 
 - Sign in to a test server using the existing login method. Verify two-factor authentication where enabled, network failures, site selection and switching accounts. Confirm that classic reports remain accessible.
 - Compare unique visitors with the same Matomo site and period. Daily unique counts are never added together to estimate the period total. Today and yesterday show the seven days ending on the selected day. Chart labels use the device calendar, which may differ from the site's timezone.

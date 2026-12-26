@@ -51,7 +51,13 @@ private struct ScreenData: Decodable {
     let selected: String?
     let sites: [WebSite]
     let listing, siteError, failed: Bool?
-    let updated: Double?
+    let start: String
+    let seconds: Int
+    let updated, liveUpdated: Double?
+    let liveFailed: Bool?
+    let pulse: Pulse?
+    var activity: Pulse? { pulse ?? report?.live }
+    var liveReceived: Date? { liveUpdated.map(Date.init(timeIntervalSince1970:)) }
     let report: Summary?
     var received: Date? { updated.map(Date.init(timeIntervalSince1970:)) }
 }
@@ -145,7 +151,13 @@ private enum Panel: Identifiable {
 private struct Dashboard: View {
     @ObservedObject var model: DashboardState
     @Environment(\.colorScheme) var scheme
-    @State private var tab = 0
+    @State private var tab: Int
+    @State private var afterDismiss: String?
+    init(model: DashboardState) {
+        self.model = model
+        let start = model.data.start
+        _tab = State(initialValue: start == "live" ? 1 : start == "reports" ? 2 : 0)
+    }
     @State private var panel: Panel?
     @State private var query = ""
     @AppStorage("matomo.appearance") private var appearance = 0
@@ -157,15 +169,25 @@ private struct Dashboard: View {
     private let labels = ["Home","Live","Reports","More"]
     private let icons = ["house","antenna.radiowaves.left.and.right","chart.bar","ellipsis"]
 
+    private let screens = ["home", "live", "reports", "visits"]
+    private let screenLabels = ["Home", "Live", "Reports", "Visitor log"]
+    private let refreshSeconds = [5, 10, 15, 30, 45, 60, 90, 120]
+
     var body: some View {
         TabView(selection: $tab) {
             ForEach(0..<4, id: \.self) { index in
                 page(index).tabItem { Label(labels[index], systemImage: icons[index]) }.tag(index)
             }
         }
+        .onAppear { model.action("ready") }
         .onChange(of: tab) { _, new in model.action("live", new == 1 ? "1" : "0") }
         .onChange(of: data.selected) { _, _ in panel = nil }
-        .sheet(item: $panel) { item in sheet(item) }
+        .sheet(item: $panel, onDismiss: {
+            if let action = afterDismiss {
+                afterDismiss = nil
+                model.action(action)
+            }
+        }) { item in sheet(item) }
         .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         .tint(accent)
     }
@@ -182,17 +204,17 @@ private struct Dashboard: View {
                         }.font(.subheadline.weight(.medium)).padding(.horizontal, 13).padding(.vertical, 8)
                             .overlay { Capsule().strokeBorder(teal, lineWidth: 1) }
                             .frame(minHeight: 44)
-                    }
+                    }.accessibilityLabel("Choose site").accessibilityValue(data.name)
                     Spacer(minLength: 8)
                     if data.busy { ProgressView().controlSize(.small) }
                     Button { panel = .options } label: {
                         Image(systemName: "slider.horizontal.3").frame(width: 38, height: 38).glassControl()
                             .frame(width: 44, height: 44)
-                    }.accessibilityLabel("Options")
+                    }.accessibilityLabel("Dashboard options")
                 }
                 HStack {
-                    Text(["Overview","Live","Channels","More"][index])
-                        .font(.largeTitle.bold()).tracking(-1.3).minimumScaleFactor(0.8)
+                    Text(["Overview","Live","Reports","More"][index])
+                        .font(.largeTitle.bold()).tracking(-1.3).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if index == 1 { freshness }
                 }
@@ -204,30 +226,28 @@ private struct Dashboard: View {
                             Image(systemName: "chevron.down").font(.caption2)
                         }.font(.subheadline.weight(.semibold)).padding(.horizontal, 13)
                             .padding(.vertical, 8).glassControl().frame(minHeight: 44)
-                    }
+                    }.accessibilityLabel("Report period").accessibilityValue(interval)
                 }
                 if index == 3 { more }
                 else if data.name.isEmpty {
                     Button("Choose account and server") { model.action("accounts") }.foregroundStyle(accent)
                 } else {
-                    if data.failed == true {
+                    if (index == 1 ? data.liveFailed : data.failed) == true {
                         Button { model.action("refresh") } label: {
                             Label("Refresh failed. Try again", systemImage: "arrow.clockwise")
                                 .foregroundStyle(accent).frame(minHeight: 44)
                         }
                     }
-                    if let report = data.report {
-                        switch index {
-                        case 0: overview(report)
-                        case 1: live(report.live)
-                        default: channels(report)
-                        }
-                        if let stamp = data.received {
-                            Text("Updated at \(stamp.formatted(date: .omitted, time: .shortened))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    if index == 1, let activity = data.activity {
+                        live(activity)
+                    } else if index != 1, let report = data.report {
+                        if index == 0 { overview(report) } else { channels(report) }
                     } else if data.busy {
                         ProgressView("Loading Matomo…").frame(maxWidth: .infinity, minHeight: 180)
+                    }
+                    if let stamp = index == 1 ? data.liveReceived : data.received {
+                        Text("Updated at \(stamp.formatted(date: .omitted, time: index == 1 ? .standard : .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -248,8 +268,8 @@ private struct Dashboard: View {
 
     var freshness: some View {
         TimelineView(.periodic(from: .now, by: 15)) { clock in
-            let valid = data.report?.live.visitors != nil && data.failed != true &&
-                clock.date.timeIntervalSince(data.received ?? .distantPast) < 300
+            let valid = data.activity?.visitors != nil && data.liveFailed != true &&
+                clock.date.timeIntervalSince(data.liveReceived ?? .distantPast) < 300
             Label(valid ? "Last 5 min" : "Update pending", systemImage: "circle.fill")
                 .font(.caption.bold()).foregroundStyle(valid ? accent : .secondary)
         }
@@ -265,7 +285,7 @@ private struct Dashboard: View {
         HStack {
             Text(title).font(.title3.bold()).tracking(-0.5)
             Spacer()
-            Button("See all") { panel = item }.foregroundStyle(accent).font(.subheadline.weight(.medium))
+            Button("See all") { panel = item }.accessibilityLabel("See all \(title)").foregroundStyle(accent).font(.subheadline.weight(.medium))
                 .frame(minHeight: 44)
         }
     }
@@ -386,7 +406,9 @@ private struct Dashboard: View {
             Chart(Array(r.channels.enumerated()), id: \.offset) { index, channel in
                 SectorMark(angle: .value("Visits", channel.value), innerRadius: .ratio(0.72),
                            angularInset: 1).foregroundStyle(palette[index % palette.count])
-            }.frame(height: 202)
+                    .accessibilityLabel(channel.title)
+                    .accessibilityValue("\(countText(channel.value)) visits")
+            }.frame(height: 202).accessibilityLabel("Visits by channel")
                 .overlay {
                     VStack {
                         Text(countText(total)).font(.title.bold()).monospacedDigit()
@@ -428,6 +450,33 @@ private struct Dashboard: View {
     }
 
     @ViewBuilder var more: some View {
+        Text("Dashboard preferences").font(.headline).accessibilityAddTraits(.isHeader)
+        LabeledContent("Live refresh interval") {
+            Picker("Live refresh interval", selection: Binding(get: { data.seconds }, set: {
+                model.action("seconds", String($0))
+            })) {
+                ForEach(refreshSeconds, id: \.self) { value in
+                    Text("\(value) seconds").tag(value)
+                }
+            }.pickerStyle(.menu).labelsHidden().accessibilityLabel("Live refresh interval").frame(minHeight: 44)
+        }
+        Text("Live refreshes while you view it. Short intervals use more data and battery.")
+            .font(.footnote).foregroundStyle(.secondary)
+        Divider()
+        LabeledContent("Start screen") {
+            Picker("Start screen", selection: Binding(get: { data.start }, set: {
+                model.action("start", $0)
+            })) {
+                ForEach(screens.indices, id: \.self) { index in
+                    Text(screenLabels[index]).tag(screens[index])
+                }
+            }.pickerStyle(.menu).labelsHidden().accessibilityLabel("Start screen").frame(minHeight: 44)
+        }
+        Text("Applies next time the dashboard opens after site selection.")
+            .font(.footnote).foregroundStyle(.secondary)
+        Divider()
+        command("Visitor log", "list.bullet.rectangle") { model.action("visits") }
+        Divider()
         command("Account and server", "person.crop.circle") { model.action("accounts") }
         Divider()
         command("Sites", "globe") { chooseSites() }
@@ -442,8 +491,8 @@ private struct Dashboard: View {
     }
 
     func returnToApp(_ action: String) {
+        afterDismiss = action
         panel = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { model.action(action) }
     }
 
     @ViewBuilder func sheet(_ item: Panel) -> some View {
@@ -486,9 +535,9 @@ private struct Dashboard: View {
                         command("Period","calendar") { panel = .dates }
                         command("Settings","slider.horizontal.3") { returnToApp("settings") }
                     case .pages: pages(data.report?.pages ?? [])
-                    case .visits: visits(data.report?.live.rows ?? [])
+                    case .visits: visits(data.activity?.rows ?? [])
                     case .cities:
-                        let groups = Dictionary(grouping: data.report?.live.rows ?? [], by: \.name)
+                        let groups = Dictionary(grouping: data.activity?.rows ?? [], by: \.name)
                         Text("Last 5 min • recorded visits").font(.footnote).foregroundStyle(.secondary)
                         if groups.isEmpty { Text("No locations available") }
                         ForEach(groups.keys.sorted { groups[$0]!.count > groups[$1]!.count }, id: \.self) { name in
@@ -503,7 +552,12 @@ private struct Dashboard: View {
                     .padding(.vertical).buttonStyle(.plain)
             }
             .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { panel = nil } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { panel = nil }.accessibilityLabel("Close \(item.title)")
+                }
+            }
+            .accessibilityAction(.escape) { panel = nil }
         }
         .presentationDetents([.medium,.large])
     }
@@ -534,10 +588,12 @@ private struct Evolution: View {
                     .foregroundStyle(orangeLine).lineStyle(StrokeStyle(lineWidth: 2.6, lineJoin: .round))
                     .interpolationMethod(.monotone)
                     .accessibilityLabel(day(i).formatted(date: .abbreviated, time: .omitted))
+                    .accessibilityValue("\(countText(values[i])) unique visitors")
             }
             .chartXScale(domain: 0...(values.count - 1)).chartYScale(domain: (low-extra)...(high+extra))
             .chartXAxis(.hidden)
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine(stroke: StrokeStyle(dash: [3,4])) } }
+            .accessibilityLabel("Daily unique visitors, \(values.count) days")
             .chartXSelection(value: $selected)
             .frame(height: 121)
             HStack {
@@ -546,7 +602,7 @@ private struct Evolution: View {
                     if tick > 0 { Spacer(minLength: 0) }
                     Text(day(index), format: tick == 6 ? .dateTime.day().month(.abbreviated) : .dateTime.day())
                 }
-            }.font(.caption2).foregroundStyle(.secondary)
+            }.font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }
 }

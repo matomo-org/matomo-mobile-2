@@ -2,15 +2,16 @@
     <Collection src="piwikReports" instance="true" id="reportsCollection"/>
 
     <TableView id="reportsTable" onClick="doSelectReport">
-        <HeaderView formFactor="tablet">
+        <HeaderView>
             <View class="header">
-                <View class="websitePicker">
+                <Button class="closeSidebar" formFactor="handheld" onClick="hideLeftSidebar"/>
+                <View class="websitePicker" formFactor="tablet">
                     <Require src="website_picker" onSelected="hideLeftSidebar"/>
                 </View>
-                <View class="segmentPicker">
+                <View class="segmentPicker" formFactor="tablet">
                     <Require src="segment_picker" onSelected="hideLeftSidebar"/>
                 </View>
-                <View class="datePicker">
+                <View class="datePicker" formFactor="tablet">
                     <Require src="date_picker" onSelected="hideLeftSidebar"/>
                 </View>
             </View>

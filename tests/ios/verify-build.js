@@ -19,7 +19,9 @@ assert.equal(swift.split('@objc(MatomoDashboard)').length, 2, 'Expected exactly 
 assert.equal(bridge.split('[self matomoDashboard:args[1]]').length, 2, 'Expected exactly one event hook');
 assert.ok(read(path.join(host, 'alloy/controllers/index.js')).includes('iosDashboard'));
 assert.ok(read(path.join(host, 'iosDashboard.js')).includes('mobileReports'));
-for (const file of ['mobileReports.js', 'iosWidgets.js', 'Matomo Mobile 2']) {
+assert.ok(read(path.join(host, 'iosDashboard.js')).includes('fetchLive'));
+assert.ok(read(path.join(host, 'iosDashboard.js')).includes('mobilePreferences'));
+for (const file of ['mobilePreferences.js', 'alloy/controllers/visitor_log.js', 'mobileReports.js', 'iosWidgets.js', 'Matomo Mobile 2']) {
     assert.ok(fs.statSync(path.join(host, file)).size > 0);
 }
 assert.ok(fs.statSync(path.join(extension, 'MatomoWidgets')).size > 0);
@@ -30,3 +32,11 @@ for (const key of ['CFBundleVersion', 'CFBundleShortVersionString']) {
     assert.equal(plist(extension, key), plist(host, key), key);
 }
 console.log('Dashboard, event bridge, JS modules, embedded widgets and bundle metadata OK');
+const controller = name => read(path.join(host, 'alloy/controllers', name + '.js'));
+for (const name of ['report_chooser', 'report_configurator']) {
+    assert.ok(controller(name).includes('General_Close'), name + ' missing translated close button');
+}
+for (const key of ['Mobile_ChooseReport', 'General_Settings']) {
+    assert.match(controller('visitor_log'), new RegExp('accessibilityLabel[^,}]*' + key));
+}
+console.log('Packaged visitor log labels and translated sidebar dismissal buttons OK');

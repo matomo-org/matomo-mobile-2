@@ -1,6 +1,9 @@
 // Only presentation data crosses into Swift. Alloy retains authentication and models.
 var session = require('session');
 var reports = require('mobileReports');
+var preferences = require('mobilePreferences');
+var starts = ['home', 'live', 'reports', 'visits'];
+var intervals = [5, 10, 15, 30, 45, 60, 90, 120];
 var periods = ['today', 'yesterday', 'last7', 'last30'];
 
 exports.open = function (Alloy) {
@@ -10,38 +13,81 @@ exports.open = function (Alloy) {
     var fallback = Ti.UI.createButton({title: require('L')('General_Reports'), color: '#006F73', height: 48});
     window.add(fallback);
     var state = {period: 'last7', name: '', sites: [], busy: false};
-    var current, generation = 0, timer, active = false, visible = false, live = false;
+    var start = preferences.getStart(), seconds = preferences.getSeconds();
+    var pendingLog = start === 'visits', ready = false, polling = false;
+    var current, generation = 0, timer, active = false, visible = false, live = start === 'live';
     var sites = [], siteRequest, siteGeneration = 0;
 
     function send() {
+        state.start = start;
+        state.seconds = seconds;
         Ti.App.fireEvent('matomoDashboard', {anchor: window, json: JSON.stringify(state)});
     }
+    function stopTimer() {
+        if (timer != null) clearTimeout(timer);
+        timer = null;
+    }
+    // Only schedule the next poll after the current request completes.
+    function schedule() {
+        stopTimer();
+        if (live && visible && active && !state.busy && session.getWebsite() && session.getAccount()) {
+            timer = setTimeout(function () {
+                if (live) refresh(true);
+            }, seconds * 1000);
+        }
+    }
+    function refreshIfNeeded() {
+        if (pendingLog) {
+            if (ready && visible && active) {
+                pendingLog = false;
+                if (session.getWebsite() && session.getAccount()) return visitorLog();
+            } else return;
+        }
+        var stamp = live ? state.liveUpdated : state.updated;
+        if (!stamp || Date.now() / 1000 - stamp >= (live ? seconds : 60)) refresh(live && !!state.report);
+        else schedule();
+    }
     function cancel() {
+        stopTimer();
+        polling = false;
         generation++;
         if (current && current.abort) current.abort();
         current = null;
         state.busy = false;
     }
-    function refresh() {
+    function refresh(liveOnly) {
         var site = session.getWebsite(), account = session.getAccount();
         if (!active || !visible || !site || !account || state.busy) return;
+        stopTimer();
         var request = ++generation;
         state.busy = true;
-        state.failed = false;
+        polling = !!liveOnly;
+        if (!liveOnly) state.failed = false;
+        state.liveFailed = false;
         send();
         function finish(error, data) {
             if (request !== generation || site !== session.getWebsite() || account !== session.getAccount()) return;
             state.busy = false;
-            state.failed = !!error || !data;
-            if (!state.failed) {
-                state.report = data;
-                state.updated = Date.now() / 1000;
+            polling = false;
+            state.liveFailed = !!error || !data;
+            if (!liveOnly) state.failed = state.liveFailed;
+            if (!state.liveFailed) {
+                state.liveUpdated = Date.now() / 1000;
+                if (liveOnly) {
+                    state.pulse = data;
+                } else {
+                    state.pulse = null;
+                    state.report = data;
+                    state.updated = state.liveUpdated;
+                }
             }
             current = null;
             send();
+            schedule();
         }
         try {
-            current = reports.fetch(account, site, state.period, finish);
+            current = liveOnly ? reports.fetchLive(account, site, finish) :
+                reports.fetch(account, site, state.period, finish);
         } catch (_) { finish(true); }
     }
     function changeSite() {
@@ -55,7 +101,7 @@ exports.open = function (Alloy) {
             Ti.App.Properties.setString('ios.lastSite.' + account.id, state.selected);
         }
         if (visible) send();
-        refresh();
+        refreshIfNeeded();
     }
     function listSites() {
         var account = session.getAccount();
@@ -100,17 +146,51 @@ exports.open = function (Alloy) {
         if (!session.getWebsite()) return accounts();
         Alloy.createController('report_composite').open();
     }
+    function visitorLog() {
+        if (!visible || !active || !session.getWebsite() || !session.getAccount()) return;
+        visible = false;
+        cancel();
+        Alloy.createController('visitor_log').open();
+    }
     function action(event) {
         var value = event.value;
         switch (event.action) {
             case 'refresh': refresh(); break;
-            case 'live': live = value === '1'; if (live) refresh(); break;
+            case 'ready':
+                ready = true;
+                if (pendingLog) refreshIfNeeded();
+                break;
+            case 'visits': visitorLog(); break;
+            case 'seconds':
+                if (intervals.indexOf(Number(value)) < 0 || seconds === Number(value)) return;
+                if (!preferences.setSeconds(Number(value))) return;
+                seconds = preferences.getSeconds();
+                schedule();
+                send();
+                break;
+            case 'start':
+                if (starts.indexOf(value) < 0 || start === value) return;
+                if (!preferences.setStart(value)) return;
+                start = preferences.getStart();
+                send();
+                break;
+            case 'live':
+                if (live === (value === '1')) return;
+                live = value === '1';
+                if (live) refreshIfNeeded();
+                else {
+                    stopTimer();
+                    if (polling) { cancel(); send(); }
+                    if (!state.report && !state.failed) refresh();
+                }
+                break;
             case 'period':
                 if (periods.indexOf(value) < 0 || state.period === value) return;
                 cancel();
                 state.period = value;
                 state.report = null;
-                state.updated = null;
+                state.updated = state.liveUpdated = null;
+                state.pulse = null;
                 refresh();
                 break;
             case 'sites': listSites(); break;
@@ -131,17 +211,17 @@ exports.open = function (Alloy) {
                 break;
         }
     }
-    function pause() { active = false; cancel(); clearInterval(timer); }
+    function pause() { active = false; cancel(); }
     function resume() {
+        if (active) return;
         active = true;
-        clearInterval(timer);
-        timer = setInterval(function () { if (live && visible) refresh(); }, 60000);
-        if (visible) refresh();
+        if (visible) { send(); refreshIfNeeded(); }
     }
     function focus() {
+        if (visible) return;
         visible = true;
         send();
-        if (!state.updated || Date.now() / 1000 - state.updated > 60) refresh();
+        refreshIfNeeded();
     }
     window.addEventListener('open', focus);
     window.addEventListener('focus', focus);

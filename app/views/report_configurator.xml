@@ -5,6 +5,7 @@
         <TableView id="configTable" dataTransform="transformWebsite" dataCollection="$.piwikWebsites" onClick="selectWebsite">
             <HeaderView>
                 <View class="headerView">
+                    <Button class="closeSidebar" formFactor="handheld" onClick="hideRightSidebar"/>
                     <View class="websitePicker">
                         <Require src="website_picker" onSelected="hideRightSidebar"/>
                     </View>
