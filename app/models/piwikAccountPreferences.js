@@ -65,15 +65,14 @@ exports.definition = {
                         }
 
                         var defaultReport     = response[0];
-                        if (typeof defaultReport === 'object' && typeof defaultReport.value !== 'undefined') {
+                        if (defaultReport && typeof defaultReport === 'object' && typeof defaultReport.value !== 'undefined') {
                             defaultReport = defaultReport.value;
                         }
                         var defaultReportDate = response[1];
-                        if (typeof defaultReportDate === 'object' && typeof defaultReportDate.value !== 'undefined') {
+                        if (defaultReportDate && typeof defaultReportDate === 'object') {
                             defaultReportDate = defaultReportDate.value;
-                        } else if (defaultReportDate === 'object') {
-                            defaultReportDate = 'yesterday';
                         }
+                        defaultReportDate = require('report/date').accountDefault(defaultReportDate);
 
                         if (success) {
                             success(account, defaultReport, defaultReportDate);

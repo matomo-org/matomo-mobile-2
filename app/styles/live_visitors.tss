@@ -4,7 +4,8 @@
 }
 
 "#liveTable": {
-    separatorColor: '#e0e0e0'
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DFE6EF'
 }
 
 

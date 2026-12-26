@@ -15,6 +15,8 @@ $.piwikProcessedReport.add(args.processedReport.models);
 
 $.metric.text = $model.getMetricName();
 
+$.footer.accessibilityLabel = L('General_More') + ', ' + $model.getReportName();
+
 function openReport()
 {
     var report = Alloy.createController('report_with_dimension', {report: $model});

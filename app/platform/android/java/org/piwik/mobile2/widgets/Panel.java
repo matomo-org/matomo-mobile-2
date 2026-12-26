@@ -78,14 +78,16 @@ public abstract class Panel extends AppWidgetProvider {
             && data.has("total") && !data.optBoolean("error");
         long timestamp = data.optLong("time");
         long age = System.currentTimeMillis() - timestamp;
-        boolean stale = age < 0 || (live && age >= 300000);
+        valid = valid && timestamp > 0 && age >= 0;
+        long lifetime = live ? 300000L : 3600000L;
+        boolean stale = valid && age >= lifetime;
         // Inexact and local only. Never fetch authenticated reports in a receiver.
-        if (id > 0 && live && valid && !stale) {
-            alarm(c).set(AlarmManager.RTC, timestamp + 300000, expiry(c,id));
+        if (id > 0 && valid && !stale) {
+            alarm(c).set(AlarmManager.RTC, timestamp + lifetime, expiry(c,id));
         }
-        String value = valid && !stale ? data.optString("total") : "—";
+        String value = valid ? data.optString("total") : "—";
         String name = site == null ? "Escolher" : site.optString("name");
-        String title = live ? "Ao vivo" : "Last Visits";
+        String title = stale ? "Registro" : live ? "Ao vivo" : "Last Visits";
         String label = live ? "visitantes · 5 min" : period(cfg.optString("range"));
         Intent configure = new Intent(c, Configure.class).putExtra("id", id);
         Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
@@ -94,10 +96,13 @@ public abstract class Panel extends AppWidgetProvider {
         v.setTextViewText(R.id.mw_site, name);
         // A launcher may reapply the same panel after resizing it.
         v.setTextViewTextSize(R.id.mw_site, android.util.TypedValue.COMPLEX_UNIT_SP, !mini && small ? 10 : 11);
-        v.setTextViewText(R.id.mw_total, (mini ? (live ? "● " : "↳ ") : "") + value);
+        v.setTextViewText(R.id.mw_total, (mini ? (stale ? "◷ " : live ? "● " : "↳ ") : "") + value);
         v.setContentDescription(R.id.mw_total, title+" "+value+" "+label);
         JSONArray rows = data.optJSONArray("rows");
-        if (mini && live && valid && !stale && !data.optBoolean("partial") &&
+        if (mini && stale) {
+            v.setViewVisibility(R.id.mw_leader, View.VISIBLE);
+            v.setTextViewText(R.id.mw_leader, new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(new Date(timestamp)));
+        } else if (mini && live && valid && !stale && !data.optBoolean("partial") &&
                 w >= 245 * scale && rows != null && rows.length() > 0) {
             JSONObject leader = rows.optJSONObject(0);
             v.setViewVisibility(R.id.mw_leader, View.VISIBLE);
@@ -107,13 +112,13 @@ public abstract class Panel extends AppWidgetProvider {
             v.setTextViewText(R.id.mw_title, (live && valid && !stale ? "● " : "") + title);
             if (small) {
                 v.setTextViewTextSize(R.id.mw_title, 2, 12);
-                v.setTextViewText(R.id.mw_title, live ? "Ao vivo" : (w > 175*scale ? "Last Visits" : "Visitas"));
+                v.setTextViewText(R.id.mw_title, stale ? "Registro" : live ? "Ao vivo" : (w > 175*scale ? "Last Visits" : "Visitas"));
             }
             v.setTextViewText(R.id.mw_period, label);
             String time = new SimpleDateFormat(age >= 86400000 ? "dd/MM HH:mm" : "HH:mm",
                 Locale.getDefault()).format(new Date(timestamp));
             String status = site == null ? "Escolha o site" : !valid ? "Abrir para atualizar" :
-                (stale ? "Desatualizado · " : "") + time + " ↻";
+                (stale ? "◷ " : "") + time + " ↻";
             v.removeAllViews(R.id.mw_rows);
             JSONArray points = data.optJSONArray("points");
             boolean chart = live && valid && !stale && points != null && points.length() > 1;

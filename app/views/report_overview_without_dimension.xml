@@ -9,7 +9,7 @@
             <Require src="graph" id="graphCtrl"/>
         </View>
         <View class="separator"/>
-        <View class="footer" onClick="openReport">
+        <View id="footer" class="footer" onClick="openReport">
             <Label class="more"/>
         </View>
     </View>

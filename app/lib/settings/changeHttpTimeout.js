@@ -5,6 +5,8 @@
  * @license http://www.gnu.org/licenses/gpl-3.0.html Gpl v3 or later
  */
 
+var L = require('L');
+
 function getTimeoutValues()
 {
     return ['15s', '30s', '45s', '60s', '90s', '120s', '150s', '180s', '300s', '450s', '600s', '1000s'];
@@ -69,22 +71,9 @@ function onTimeoutSelected(event)
 
 exports.getCurrentHttpTimeoutName = getCurrentHttpTimeoutName;
 
-exports.open = function () 
-{
-    var L = require('L');
-
-    // an array of all available timeout options
-    var timeoutValues = getTimeoutValues();
-
-    var params = {
-        title: L('Mobile_ChooseHttpTimeout'),
-        options: timeoutValues
-    };
-
-    params.buttonNames = [L('General_Cancel')];
-
-    var timeoutDialog = Ti.UI.createOptionDialog(params);
-    timeoutDialog.addEventListener('click', onTimeoutSelected);
-    timeoutDialog.show();
-    timeoutDialog = null;
+exports.open = function () {
+    require('settings/choice').open(
+        L('Mobile_ChooseHttpTimeout'), getTimeoutValues(),
+        getTimeoutValues().indexOf(getCurrentHttpTimeoutName()), onTimeoutSelected
+    );
 };

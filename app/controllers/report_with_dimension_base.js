@@ -72,7 +72,9 @@ exports.renderProcessedReport = function (processedReportCollection)
     var accountModel = require('session').getAccount();
 
     if ($.reportGraphCtrl) {
-        $.reportGraphCtrl.update(processedReportCollection, accountModel);
+        $.reportGraphCtrl.update(processedReportCollection, accountModel, {
+            colors: 'F47A36,F47A36,F47A36,F47A36,007D82,10182F,52637A,FFBC85,FFFFFF'
+        });
     }
 
     var rows = [];
@@ -98,6 +100,7 @@ exports.renderProcessedReport = function (processedReportCollection)
         var reportRow = Alloy.createController('report_row', processedReport);
 
         var rowOptions = {
+            backgroundColor: '#FFFFFF',
             height: Ti.UI.SIZE,
             subtableId: processedReport.getSubtableId(),
             subtableAction: processedReportCollection.getActionToLoadSubTables(),
@@ -142,14 +145,14 @@ exports.renderProcessedReport = function (processedReportCollection)
     if ($.rowsFilterLimit <= processedReportCollection.length) {
         // a show all or show less button only makes sense if there are more or equal results than the used
         // filter limit value...
-        var showAllOptions = {color: '#01b4b8', title: $.showAllEntries ? L('Mobile_ShowLess') : L('Mobile_ShowAll')};
+        var showAllOptions = {color: '#007D82', title: $.showAllEntries ? L('Mobile_ShowLess') : L('Mobile_ShowAll')};
         showAllOptions.leftImage = '/images/spacer_10x10.png';
         showAllOptions.font = {fontSize: '16sp', fontWeight: 'bold'};
         showAllOptions.top = '16dp';
         showAllOptions.bottom = '16dp';
         showAllOptions.height = Ti.UI.SIZE;
 
-        showAllOptions.backgroundSelectedColor = '#a9a9a9';
+        showAllOptions.backgroundSelectedColor = '#D9F2F1';
 
         var row = Ti.UI.createTableViewRow(showAllOptions);
         row.addEventListener('click', onTogglePaginator);

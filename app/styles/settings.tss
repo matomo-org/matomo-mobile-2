@@ -1,5 +1,6 @@
 "#index": {
     title: ' ',
+    backgroundColor: '#F3F6FA',
     backButtonTitleImage: 'blank.png'
 }
 
@@ -12,154 +13,41 @@
 }
 
 
-"ListItem[platform=android]": {
-    color: '#212121',
-    font: {fontSize: '16sp'}
-}
-
-
-"#loginHint": {
-    text: L('Mobile_LoginToPiwikToChangeSettings'),
-    font: {fontWeight: 'bold', fontSize: 14},
-    color: '#7e7e7e',
-    left: 10,
-    right: 10,
-}
-
-"#loginHint[platform=android]": {
-    font: {fontWeight: 'bold', fontSize: '14sp'},
-    left: '10dp',
-    right: '10dp',
-},
-
-".footer": {
-    top: 10,
-    bottom: 10,
-    left: 0,
-    right: 0,
-    height: Ti.UI.SIZE,
-}
-
-".footer[platform=android]": {
-    top: '10dp',
-    bottom: '10dp',
-},
-
 "#settingsTable[platform=android]": {
     top: '56dp',
-    separatorColor: '#e0e0e0',
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DFE6EF',
     footerTitle: L('Mobile_LoginToPiwikToChangeSettings')
 }
 
 
-".titleLabel": {
-    left: '16dp',
-    width: Ti.UI.SIZE,
-    height: Ti.UI.SIZE,
-    top: '16dp',
-    bottom: '16dp',
-    color: '#333333',
+
+"ItemTemplate": {
+    backgroundColor: '#FFFFFF',
+    height: Ti.UI.SIZE
+}
+
+".settingText": {
+    layout: 'vertical', height: Ti.UI.SIZE,
+    top: 12, bottom: 12, left: 18, right: 52,
     touchEnabled: false
 }
 
-"#settingsLabel": {
-    right: '100dp',
-}
-
-"#settingsValue": {
-    right: '24dp',
-    ellipsize: true,
-    maxLines: 1,
-    width: '80dp',
-    top: '16dp',
-    bottom: '16dp',
-    color: '#01b4b8',
-    height: Ti.UI.SIZE,
-    textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
+".settingTitle": {
+    left: 0, right: 0, height: Ti.UI.SIZE,
+    color: '#10182F', font: {fontSize: 16, fontWeight: 'bold'},
     touchEnabled: false
 }
 
-"#uncheckedLabel": {
-    right: '52dp',
+".settingValue": {
+    left: 0, right: 0, top: 4, height: Ti.UI.SIZE,
+    color: '#007D82', font: {fontSize: 15},
+    touchEnabled: false
 }
 
-"#checkedLabel": {
-    right: '52dp',
-}
-
-"#uncheckedIcon": {
-    image: '/images/btn_check_off_holo_light.png',
-    backgroundFocusedImage: '/images/btn_check_on_focused_holo_light.png',
-    backgroundSelectedImage: '/images/btn_check_on_focused_holo_light.png',
-    width: '32dp',
-    height: '32dp',
-    right: '3dp',
-    touchEnabled: false,
-}
-
-"#checkedIcon": {
-    image: '/images/btn_check_on_holo_light.png',
-    backgroundFocusedImage: '/images/btn_check_on_focused_holo_light.png',
-    backgroundSelectedImage: '/images/btn_check_on_focused_holo_light.png',
-    width: '32dp',
-    height: '32dp',
-    right: '3dp',
-    touchEnabled: false,
-}
-
-"ItemTemplate[platform=android]": {
-    height: Ti.UI.SIZE,
-}
-
-"#language": {
-    accessoryType: Ti.UI.LIST_ACCESSORY_TYPE_DISCLOSURE, 
-    template: Ti.UI.LIST_ITEM_TEMPLATE_SETTINGS,
-    hasChild: true,
-    title: L('General_Language')
-}
-
-"#language[platform=android]": {
-    template: 'settingsTemplate',
-}
-
-"#reportDate": {
-    accessoryType: Ti.UI.LIST_ACCESSORY_TYPE_DISCLOSURE,
-    template: Ti.UI.LIST_ITEM_TEMPLATE_SETTINGS,
-    hasChild: true,
-    title: L('Mobile_DefaultReportDate')
-}
-
-"#reportDate[platform=android]": {
-    template: 'settingsTemplate',
-}
-
-"#tracking": {
-    hasCheck: true,
-    title: L('Mobile_AnonymousTracking')
-}
-
-"#tracking[platform=android]": {
-    template: 'uncheckedTemplate'
-}
-
-"#graphs": {
-    hasCheck: true,
-    title: L('Mobile_EnableGraphsLabel')
-}
-
-"#graphs[platform=android]": {
-    template: 'uncheckedTemplate'
-}
-
-"#timeout": {
-    accessoryType: Ti.UI.LIST_ACCESSORY_TYPE_DISCLOSURE, 
-    template: Ti.UI.LIST_ITEM_TEMPLATE_SETTINGS,
-    hasChild: true,
-    title: L('Mobile_HttpTimeout')
-},
-
-"#timeout[platform=android]": {
-    template: 'settingsTemplate'
+".settingIndicator": {
+    right: 18, color: '#007D82', font: {fontSize: 22},
+    accessibilityHidden: true, touchEnabled: false
 }
 
 "#advanced[platform=android]": {

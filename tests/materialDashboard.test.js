@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-function dashboard(start = 'home', seconds = 60, matchingSession = true) {
+function dashboard(start = 'home', seconds = 60, matchingSession = true, siteList = null) {
     const events = {}, sent = [], requests = [];
     let time = 0, handle = 0, visits = 0;
     const timers = new Map();
@@ -11,6 +11,19 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true) {
     const site = n => ({getName: () => 'Site ' + n, getSiteId: () => n});
     let selected = site(1);
     const accounts = {get: () => account, on: (_, fn) => events.remove = fn, off() {}};
+    const collections = [], opened = [];
+    function metadata() {
+        const handlers = {};
+        const collection = {
+            on(k,fn) { handlers[k]=fn; }, off(k) { delete handlers[k]; },
+            fetchAllReports(owner,website) { assert.equal(owner,account); assert.equal(website,selected); },
+            abortRunningRequests() { this.aborted=true; },
+            fail() { handlers.error?.(); },
+            finish(models) { this.models=models; handlers.reset?.(); }
+        };
+        collections.push(collection);
+        return collection;
+    }
     const modules = {
         mobilePreferences: {
             getStart: () => start, getSeconds: () => seconds,
@@ -20,10 +33,14 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true) {
         session: {getWebsite: () => selected, getAccount: () => matchingSession ? account : null,
             resetSegment() {}, setWebsite: s => selected = s},
         layout: {open() {}, close: () => events.close()},
-        alloy: {Collections: {appAccounts: accounts}, createController: name => ({
-            open() { assert.equal(name, 'visitor_log'); visits++; events.blur(); }
-        }), createCollection: () => ({
-            fetchWebsites: (_, callbacks) => callbacks.success({models: [site(2)]})
+        alloy: {Collections: {appAccounts: accounts}, createController: (name,args) => ({
+            open() { opened.push({name,args}); if (name==='visitor_log') visits++; events.blur(); }
+        }), createCollection: name => name==='piwikReports' ? metadata() : ({
+            fetchWebsites: (_, callbacks) => {
+                const models = siteList ? siteList() : [site(2)];
+                if (models) callbacks.success({models});
+                else callbacks.error();
+            }
         })},
         mobileReports: {fetch: (_, s, period, callback) => {
             const req = {s, period, callback, abort() { this.cancelled = true; }};
@@ -49,7 +66,7 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true) {
     api.open(selected, account, () => legacy = true);
     const key = () => sent.at(-1).payload.key;
     const route = (action,value,tab) => events.matomoReports({key:key(),action,value,tab});
-    return {events, sent, requests, key, route, account, visits: () => visits, site: () => selected,
+    return {collections, opened, events, sent, requests, key, route, account, visits: () => visits, site: () => selected,
         legacy: () => legacy, delays: () => [...timers.values()].map(t=>t.delay),
         elapse(ms) { time += ms; },
         tick() {
@@ -154,4 +171,76 @@ test('visitor log opens once for the selected session without fetching a dashboa
     assert.equal(other.visits(),0);
     assert.equal(other.sent[0].payload.tab,0);
     assert.equal(dashboard('reports').sent[0].payload.tab,2);
+});
+
+test('catalog sends labels only and routes original models and categories', () => {
+    const model = (module,dim) => ({getModule:()=>module,getAction:()=>dim?'getRows':'get',
+        getReportName:()=>'Custom',get:()=> 'Dashboard',hasDimension:()=>dim,parameters:{private:true}});
+    const rows=[model('API'),model('MultiSites'),model('Plugin',true),model('Plugin',false)];
+    for (const [action,index,name] of [['report','0','report_with_dimension'],['report','1','report_without_dimension'],
+        ['category','0','report_composite'],['liveVisitors','','live_visitors']]) {
+        const d=dashboard('reports');
+        d.route('ready');
+        d.requests[0].callback(new Error('offline'));
+        d.route('catalog');
+        d.collections[0].finish(rows);
+        const item={name:'Custom',category:'Dashboard'};
+        assert.deepEqual(d.sent.at(-1).payload.items,[item,item]);
+        d.route('report','-1');
+        d.route(action,index);
+        assert.equal(d.opened.length,1);
+        assert.equal(d.opened[0].name,name);
+        if(action==='report') assert.equal(d.opened[0].args.report,rows[2+Number(index)]);
+        if(action==='category') assert.equal(d.opened[0].args.reportCategory,'Dashboard');
+    }
+});
+
+test('catalog retries errors and timeout and ignores late results after switching sites', () => {
+    const d=dashboard('reports');
+    d.route('ready');
+    d.route('catalog');
+    d.collections[0].fail();
+    assert.equal(d.sent.at(-1).payload.error,true);
+    d.route('catalog');
+    d.tick();
+    assert.ok(d.collections[1].aborted);
+    d.route('catalog');
+    d.collections[2].finish([]);
+    assert.deepEqual(d.sent.at(-1).payload.items,[]);
+    d.route('catalog');
+    d.route('sites');
+    d.route('choose','0');
+    const count=d.sent.length;
+    d.collections[3].finish([]);
+    assert.equal(d.sent.length,count);
+    assert.ok(d.collections[3].aborted);
+    const other=dashboard('reports',60,false);
+    other.route('catalog');
+    assert.equal(other.collections.length,0);
+});
+
+test('native site selection uses identity, clears stale choices on failure and retains browse', () => {
+    let models = ['2','1'].map(id => ({getName: () => 'Demo', getSiteId: () => id}));
+    const d = dashboard('home',60,true,() => models);
+    d.route('ready');
+    d.route('sites');
+    assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),selected:1,sites:['Demo','Demo']});
+    models = null;
+    d.route('sites');
+    assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),selected:-1,sites:[]});
+    d.route('choose','0');
+    assert.equal(d.site().getSiteId(),1);
+});
+
+test('Android dashboard uses secure native dialogs for all five single-choice pickers', () => {
+    const java = fs.readFileSync('app/platform/android/java/org/piwik/mobile2/dashboard/Dashboard.java','utf8');
+    assert.doesNotMatch(java,/BottomSheet/i);
+    assert.match(java,/new AlertDialog\.Builder/);
+    assert.match(java,/setSingleChoiceItems\(labels,selected/);
+    assert.match(java,/popup\.getWindow\(\).addFlags\(WindowManager.LayoutParams.FLAG_SECURE\)/);
+    for (const method of ['sites','periods','intervals','startScreen','appearance']) {
+        const block = java.split('void '+method+'(')[1].split('\n    }')[0];
+        assert.match(block,/choose\(/,method);
+        if (method==='sites') assert.match(block,/request\("browse"/);
+    }
 });

@@ -73,12 +73,12 @@ Open **Mais** (More) and choose **Atualização ao vivo** to set the delay to
 The delay starts when a request completes. Only the focused Live tab polls.
 Each automatic request uses `mobileReports.fetchLive` for the five-minute
 counters and recent visits. Historical totals and their timestamps stay
-unchanged. Opening a sheet suspends polling. Backgrounding the app cancels
+unchanged. Opening a native dialog suspends polling. Backgrounding the app cancels
 the outstanding request. Returning to an overdue Live tab schedules one
 refresh without replaying missed intervals. Widget refresh is independent.
 
 **Tela inicial** chooses the initial destination after site selection on this
-device. Options are overview (default), Live, channel reports and the classic
+device. Options are overview (default), Live, Reports and the classic
 visitor log. The log requires the current account and site to match the active
 session. It uses the classic report date and segment. Back returns to overview
 without reopening the log. **Mais** also offers direct access to the log.
@@ -89,13 +89,13 @@ For manual regression testing on an authorized test instance:
 1. Choose each start screen and reopen the app. Check that visitor log startup
    skips the dashboard request. Verify Back and the separate log shortcut.
 2. Choose five seconds and use request counts on a test server to check for
-   overlapping requests under slow responses. Open a sheet, switch tabs,
+   overlapping requests under slow responses. Open a native dialog, switch tabs,
    background and resume twice. Check that polling stops and resumes once.
    Avoid recording request bodies or authentication details.
 3. With TalkBack, check tab labels, selected options, chart dates and values.
    Move between days with the accessibility scroll actions or arrow keys.
    Verify the channel summary against the list. Increase the font size and
-   close a scrolled sheet using the persistent **Fechar** button and Back.
+   close a scrolled dialog using the persistent **Fechar** button and Back.
 
 ## Data flow and limitations
 
@@ -112,6 +112,25 @@ labels, some English labels and locale-specific formatting. They do not yet
 follow all Matomo language choices. Extract the native strings and plural forms
 and connect date and number formatting to the selected language before a
 fully localized release.
+
+The site, period, refresh interval, start screen and appearance selectors
+use native Android single-choice dialogs. Check the selected row, cancellation
+with Back and the full site browser when the quick list is empty.
+
+## Report catalog
+
+Open **Relatórios → Todos os relatórios** to search by category or report
+name. The catalog loads independently of the channel summary using
+piwikReports.fetchAllReports for the current account and site, including
+resolved dashboard widgets. As in the classic chooser, API and MultiSites
+are excluded. Android receives only labels. Categories open composite views.
+Individual reports use the original Alloy models, session date and segment.
+The period above the channel chart applies to the summary.
+
+For manual verification, try a plugin report, a dashboard category and both
+detail types. Switch sites during loading and check that previous results
+never appear. Verify retry after an empty response, failure or 30-second
+timeout. Live visitors and the visitor log remain accessible from Reports.
 
 ## Licensing
 

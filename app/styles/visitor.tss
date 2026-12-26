@@ -1,5 +1,5 @@
 ".container": {
-    backgroundColor: "white"
+    backgroundColor: "#F3F6FA"
 }
 
 "#index": {
@@ -13,19 +13,20 @@
 
 "#visitorTable[platform=android]": {
     top: '56dp',
-    separatorColor: '#e0e0e0'
+    separatorColor: '#DFE6EF'
 }
 
 
 ".visitorTableViewRow": {
+    backgroundColor: '#FFFFFF',
     selectionStyle: 0,
 }
 
 ".actionActionPageTitleLabel": {
     left: 10,
     font: {fontSize: 13, fontWeight: 'bold'},
-    top: 5,
-    color: '#212121',
+    top: 9,
+    color: '#10182F',
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
 }
@@ -34,12 +35,12 @@
 ".actionActionPageTitleLabel[platform=android]": {
     left: '16dp',
     font: {fontSize: '13sp', fontWeight: 'bold'},
-    top: '5dp',
+    top: '9dp',
 }
 
 ".actionActionUrlLabel": {
     left: 10,
-    color: '#212121',
+    color: '#007D82',
     font: {fontSize: 13},
     top: 3,
     width: Ti.UI.SIZE,
@@ -54,10 +55,10 @@
 }
 
 ".actionActionServerTimeLabel": {
-    bottom: 5,
+    bottom: 9,
     top: 3,
     left: 10,
-    color: '#212121',
+    color: '#52637A',
     font: {fontSize: 13},
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
@@ -65,13 +66,14 @@
 
 
 ".actionActionServerTimeLabel[platform=android]": {
-    bottom: '5dp',
+    bottom: '9dp',
     top: '3dp',
     left: '16dp',
     font: {fontSize: '13sp'},
 }
 
 ".actionTableViewRow": {
+    backgroundColor: '#FFFFFF',
     layout: 'vertical',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
@@ -81,7 +83,7 @@
 ".actionHeadlineView": {
     layout: 'horizontal',
     left: 10,
-    top: 5,
+    top: 9,
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL
 }
@@ -89,7 +91,7 @@
 
 ".actionHeadlineView[platform=android]": {
     left: '16dp',
-    top: '5dp'
+    top: '9dp'
 }
 
 ".actionDefaultIconImageView": {
@@ -135,6 +137,7 @@
 }
 
 ".actionEcommerceStandardLabel": {
+    color: '#10182F',
     left: 10,
     font: {fontSize: 13},
     top: 4,
@@ -151,7 +154,7 @@
 
 ".actionEcommerceDetailsPriceLabel": {
     left: 30,
-    color: '#808080',
+    color: '#52637A',
     font: {fontSize: 13},
     top: 4,
     width: Ti.UI.SIZE,
@@ -166,7 +169,7 @@
 
 ".actionEcommerceDetailsItemStarLabel": {
     left: 0,
-    color: '#808080',
+    color: '#52637A',
     font: {fontSize: 13},
     top: 3,
     width: 15,
@@ -181,7 +184,7 @@
 
 ".actionEcommerceDetailsItemNameLabel": {
     left: 5,
-    color: '#808080',
+    color: '#52637A',
     font: {fontSize: 13},
     top: 3,
     width: Ti.UI.SIZE,
@@ -199,12 +202,12 @@
     width: Ti.UI.FILL,
     height: Ti.UI.SIZE,
     left: 0,
-    bottom: 5,
+    bottom: 9,
     top: 4,
 }
 
 ".actionEcommerceDetailsView[platform=android]": {
-    bottom: '5dp',
+    bottom: '9dp',
     top: '4dp',
 }
 
@@ -212,7 +215,7 @@
     top: 1,
     left: 10,
     font: {fontSize: 13, fontWeight: 'bold'},
-    color: '#212121',
+    color: '#10182F',
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
 }
@@ -228,7 +231,7 @@
     top: 0,
     left: 10,
     font: {fontSize: 13, fontWeight: 'bold'},
-    color: '#212121',
+    color: '#10182F',
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
 }
@@ -243,7 +246,7 @@
     top: 0,
     left: 6,
     font: {fontSize: 13, fontWeight: 'bold'},
-    color: '#212121',
+    color: '#10182F',
     width: Ti.UI.SIZE,
     height: Ti.UI.SIZE,
 }
@@ -256,8 +259,8 @@
 
 
 ".actionDefaultUrlLabel": {
-    color: '#808080',
-    bottom: 5,
+    color: '#007D82',
+    bottom: 9,
     left: 10,
     top: 4,
     font: {fontSize: 13},
@@ -267,7 +270,7 @@
 
 
 ".actionDefaultUrlLabel[platform=android]": {
-    bottom: '5dp',
+    bottom: '9dp',
     left: '16dp',
     top: '4dp',
     font: {fontSize: '13sp'},

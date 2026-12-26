@@ -1,9 +1,8 @@
 
 "#reportsTable[platform=android]": {
-    separatorColor: '#0f1429',
-    backgroundColor: '#0e1328',
+    separatorColor: '#DBE3ED',
+    backgroundColor: '#FFFFFF',
 }
-
 
 ".websitePicker": {
     top: 12,
@@ -52,13 +51,13 @@
     layout: 'vertical',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
-    backgroundColor: '#0e1328',
+    backgroundColor: '#F3F6FA',
 }
 
 ".separator": {
     height: 1,
     width: Ti.UI.FILL,
-    backgroundColor: '#0f1429'
+    backgroundColor: '#DBE3ED'
 }
 
 ".separator[platform=android]": {

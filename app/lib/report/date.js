@@ -291,4 +291,19 @@ ReportDate.prototype.toPiwikQueryString = function (period, from, to) {
     return dateString;
 };
 
+// Only the persistent default uses picker presets. Calendar dates remain unrestricted.
+ReportDate.isPreset = function (period, date) {
+    if (period === 'day') return date === 'today' || date === 'yesterday';
+    if (period === 'range') return ['previous7', 'previous30', 'last7', 'last30'].indexOf(date) !== -1;
+    return date === 'today' && ['week', 'month', 'year'].indexOf(period) !== -1;
+};
+
+ReportDate.accountDefault = function (value) {
+    if (typeof value === 'string' &&
+        ReportDate.isPreset(detectPeriodFromReportDate(value), detectDateFromReportDate(value))) {
+        return value;
+    }
+    return require('alloy').CFG.account.defaultReportDate;
+};
+
 module.exports = ReportDate;

@@ -3,7 +3,7 @@
 }
 
 ".separator": {
-    backgroundColor: '#dcdcdc',
+    backgroundColor: '#DBE3ED',
     height: 1,
     bottom: 0,
 }
@@ -18,10 +18,11 @@
 }
 
 "#metric": {
-    color: '#191919',
+    height: Ti.UI.SIZE,
+    color: '#10182F',
     font: {fontWeight: 'bold'},
     left: 0,
-    right: 100,
+    right: '41%',
     ellipsize: false,
     wordWrap: true,
     touchEnabled: false,
@@ -29,59 +30,49 @@
 
 "#metric[platform=android]": {
     font: {fontWeight: 'bold', fontSize: '16sp'},
-    right: '100dp',
 }
 
 "#metric_value": {
-    color: '#8b8b8b',
-    font: {fontWeight: 'bold'},
-    right: 10,
-    width: 90,
+    font: {fontSize: '17sp', fontWeight: 'bold'},
+    height: Ti.UI.SIZE,
+    color: '#007D82',
+    right: '16dp',
+    width: '30%',
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
     ellipsize: false,
     wordWrap: true,
     touchEnabled: false,
 }
 
-"#metric_value[platform=android]": {
-    font: {fontWeight: 'bold', fontSize: '16sp'},
-    right: '10dp',
-    width: '90dp',
-}
-
 ".header": {
+    width: null,
+    right: '16dp',
     top: 18,
     bottom: 18,
-    left: 10,
+    left: '16dp',
 }
 
 ".header[platform=android]": {
     top: '16dp',
     bottom: '16dp',
-    left: '10dp'
 }
 
 ".footer": {
-    height: 35,
-    backgroundSelectedColor: '#dcdcdc',
-}
-
-".footer[platform=android]": {
-    height: '48dp',
+    backgroundColor: '#FFFFFF',
+    height: '50dp',
+    backgroundSelectedColor: '#D9F2F1',
 }
 
 ".content": {
-    backgroundColor: '#efefef',
+    backgroundColor: '#FFFFFF',
     layout: "vertical"
 }
 
 ".more": {
-    left: 10,
+    font: {fontSize: '16sp', fontWeight: 'bold'},
+    color: '#007D82',
+    left: '16dp',
     width: Ti.UI.SIZE,
     text: L('General_More'),
     touchEnabled: false,
-}
-
-".more[platform=android]": {
-    left: '10dp',
 }

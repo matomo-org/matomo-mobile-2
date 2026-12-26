@@ -1,5 +1,5 @@
 ".container": {
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     contentWidth: 'auto',
     contentHeight: 'auto',
     layout: 'vertical',
@@ -12,20 +12,23 @@
 }
 
 ".headline": {
+    top: 10,
     left: 16,
-    font: {fontSize: 18},
+    font: {fontWeight: 'bold', fontSize: 18},
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
     ellipsize: false,
     wordWrap: true,
-    color: '#212121',
+    color: '#10182F',
 }
 
 ".headline[platform=android]": {
     left: '16dp',
-    font: {fontSize: '18sp'},
+    font: {fontWeight: 'bold', fontSize: '18sp'},
 }
 
 ".section": {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
     left: 0,
     width: Ti.UI.FILL,
     top: 16,

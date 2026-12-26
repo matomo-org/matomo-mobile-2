@@ -45,7 +45,71 @@ exports.open = function (site, account, legacy) {
         if (request && request.abort) request.abort();
         request = null;
     }
+    var metadata, catalogTimer, models = [];
+    function stopCatalog() {
+        clearTimeout(catalogTimer);
+        var pending = metadata;
+        metadata = null;
+        if (pending) {
+            pending.off('reset', catalogReady);
+            pending.off('error', catalogError);
+            pending.abortRunningRequests();
+        }
+    }
+    function sameSession() {
+        return visible && valid() && !paused && session.getAccount() === account && session.getWebsite() === site;
+    }
+    function catalogError() {
+        stopCatalog();
+        models = [];
+        if (visible) send('catalogResult',{key:token,error:true});
+    }
+    function catalogReady() {
+        if (!sameSession()) return catalogError();
+        models = metadata.models.filter(function (model) {
+            var module = model.getModule();
+            return module && module !== 'API' && module !== 'MultiSites' && model.getAction();
+        });
+        stopCatalog();
+        send('catalogResult',{key:token,items:models.map(function (model) {
+            return {name:model.getReportName() || model.getAction(),category:model.get('category') || ''};
+        })});
+    }
+    function catalog() {
+        if (metadata) return;
+        models = [];
+        if (!sameSession()) return catalogError();
+        try {
+            metadata = Alloy.createCollection('piwikReports');
+            metadata.on('reset', catalogReady);
+            metadata.on('error', catalogError);
+            catalogTimer = setTimeout(catalogError, 30000);
+            metadata.fetchAllReports(account,site);
+        } catch (error) {
+            catalogError();
+        }
+    }
+    function openReport(action, value) {
+        if (!sameSession()) return catalogError();
+        var model = models[value];
+        if (action === 'liveVisitors') {
+            hide();
+            Alloy.createController('live_visitors').open();
+            return;
+        }
+        if (!/^(0|[1-9][0-9]*)$/.test(value) || !model) return;
+        var category = model.get('category');
+        if (action === 'category' && !category) return;
+        hide();
+        if (action === 'category') {
+            Alloy.createController('report_composite',{reportCategory:category}).open();
+        } else {
+            Alloy.createController(model.hasDimension() ? 'report_with_dimension' : 'report_without_dimension',
+                {report:model}).open();
+        }
+    }
     function cancel() {
+        if (metadata) catalogError();
         cancelReport();
         if (siteRequest) siteRequest.abortRunningRequests();
         siteRequest = null;
@@ -54,6 +118,7 @@ exports.open = function (site, account, legacy) {
     function hide() {
         if (!visible) return;
         visible = false;
+        models = [];
         cancel();
         send('close',{key:token});
     }
@@ -146,12 +211,15 @@ exports.open = function (site, account, legacy) {
                 if (!visible || key !== token || !valid()) return;
                 siteRequest = null;
                 available = collection.models.slice(0,100);
-                send('sites',{key:key,sites:available.map(function (s) { return s.getName(); })});
+                var selectedIndex = available.map(function (s) { return String(s.getSiteId()); })
+                    .indexOf(String(site.getSiteId()));
+                send('sites',{key:key,selected:selectedIndex,sites:available.map(function (s) { return s.getName(); })});
             },
             error:function () {
                 if (!visible || key !== token) return;
                 siteRequest = null;
-                send('sites',{key:key,sites:[]});
+                available = [];
+                send('sites',{key:key,selected:-1,sites:[]});
             }
         });
     }
@@ -200,6 +268,10 @@ exports.open = function (site, account, legacy) {
             preferences.setStart(e.value);
             send('settings',settings());
             break;
+        case 'catalog': catalog(); break;
+        case 'category':
+        case 'report':
+        case 'liveVisitors': openReport(e.action,e.value); break;
         case 'visits': visits(); break;
         case 'refresh': fetch(); break;
         case 'period':
@@ -215,6 +287,7 @@ exports.open = function (site, account, legacy) {
             if (available[+e.value]) choose(available[+e.value],account);
             break;
         case 'browse': browse(account); break;
+        case 'preferences': hide(); Alloy.createController('settings').open(); break;
         case 'accounts':
             hide();
             var manager = Alloy.createController('accounts_selector');

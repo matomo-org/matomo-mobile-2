@@ -7,11 +7,10 @@
     width: Ti.UI.FILL,
 }
 
-
 "#loadingIndicator": {
     height: 160,
-    backgroundColor: '#efefef',
-    color: '#7e7e7e',
+    backgroundColor: '#F3F6FA',
+    color: '#52637A',
     width: Ti.UI.FILL,
 }
 
@@ -20,7 +19,7 @@
 }
 
 ".separator": {
-    backgroundColor: '#dcdcdc',
+    backgroundColor: '#DBE3ED',
     height: 1,
     bottom: 0,
 }
@@ -35,53 +34,44 @@
 }
 
 ".headline": {
-    color: '#191919',
-    font: {fontWeight: 'bold'},
+    height: Ti.UI.SIZE,
+    wordWrap: true,
+    font: {fontSize: '18sp', fontWeight: 'bold'},
+    color: '#10182F',
     left: 0,
-    width: Ti.UI.SIZE,
+    width: Ti.UI.FILL,
     touchEnabled: false,
-}
-
-
-".headline[platform=android]": {
-    font: {fontWeight: 'bold', fontSize: '16sp'},
 }
 
 ".header": {
     top: 18,
     bottom: 18,
-    left: 10,
-    right: 10,
+    left: '16dp',
+    right: '16dp',
     width: null,
 }
 
 ".header[platform=android]": {
     top: '16dp',
     bottom: '16dp',
-    left: '10dp',
-    right: '16dp',
-    width: null,
 }
 
 ".footer": {
-    height: 35,
-    backgroundSelectedColor: '#dcdcdc',
-}
-
-".footer[platform=android]": {
-    height: '48dp',
+    backgroundColor: '#FFFFFF',
+    height: '50dp',
+    backgroundSelectedColor: '#D9F2F1',
 }
 
 ".description": {
-    backgroundColor: '#efefef',
+    backgroundColor: '#F3F6FA',
 }
 
 "#content": {
-    backgroundColor: '#efefef',
+    backgroundColor: '#FFFFFF',
     visible: false,
     scrollable: false,
     height: Ti.UI.SIZE,
-    separatorColor: "#dcdcdc",
+    separatorColor: "#DBE3ED",
 }
 
 "#content[platform=android]": {
@@ -91,109 +81,97 @@
 "#noData": {
     visible: false,
     height: 0,
-    backgroundColor: '#efefef',
+    backgroundColor: '#F3F6FA',
 }
 
 "#noDataDescription": {
+    right: '16dp',
     top: 18,
     bottom: 18,
-    left: 10,
+    left: '16dp',
     height: Ti.UI.SIZE,
     text: L('CoreHome_TableNoData'),
-    color: '#7e7e7e',
+    color: '#52637A',
 }
-
 
 "#noDataDescription[platform=android]": {
     top: '18dp',
     bottom: '18dp',
-    left: '10dp',
 }
 
 ".report_title": {
+    font: {fontSize: '16sp'},
+    wordWrap: true,
     height: Ti.UI.SIZE,
-    color: '#7e7e7e',
-    font: {fontWeight: 'bold'},
+    color: '#10182F',
     top: 16,
-    left: 10,
+    left: '16dp',
     bottom: 16,
-    right: 95,
+    right: '41%',
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
 }
 
 ".report_title[platform=android]": {
     top: '16dp',
-    left: '10dp',
     bottom: '16dp',
-    right: '95dp',
-    font: {fontWeight: 'bold', fontSize: '16sp'},
 }
 
 ".report_value": {
+    font: {fontSize: '17sp', fontWeight: 'bold'},
+    wordWrap: true,
     top: 16,
     bottom: 16,
     height: Ti.UI.SIZE,
-    color: '#191919',
-    font: {fontWeight: 'bold'},
-    right: 10,
-    width: 75,
+    color: '#007D82',
+    right: '16dp',
+    width: '30%',
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
 }
 
 ".report_value[platform=android]": {
     top: '16dp',
-    right: '10dp',
     bottom: '16dp',
-    width: '75dp',
-    font: {fontWeight: 'bold', fontSize: '16sp'},
 }
 
 ".more": {
-    left: 10,
+    font: {fontSize: '16sp', fontWeight: 'bold'},
+    color: '#007D82',
+    left: '16dp',
     width: Ti.UI.SIZE,
     text: L('General_More'),
     touchEnabled: false
 }
 
-".more[platform=android]": {
-    left: '10dp',
-}
-
 ".description_dimension": {
-    color: '#191919',
+    font: {fontSize: '14sp', fontWeight: 'bold'},
+    wordWrap: true,
+    color: '#52637A',
     top: 14,
     bottom: 14,
-    left: 10,
-    right: 110,
+    left: '16dp',
+    right: '41%',
     height: Ti.UI.SIZE,
-    font: {fontWeight: 'normal'}
 }
 
 ".description_dimension[platform=android]": {
     top: '16dp',
     bottom: '16dp',
-    left: '10dp',
-    right: '110dp',
-    wordWrap: true,
     ellipsize: false,
-    font: {fontWeight: 'normal', fontSize: '16sp'},
 }
 
 ".description_metric": {
-    color: '#191919',
+    font: {fontSize: '14sp', fontWeight: 'bold'},
+    wordWrap: true,
+    color: '#52637A',
     top: 14,
     bottom: 14,
-    right: 10,
-    width: 100,
+    right: '16dp',
+    width: '30%',
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_RIGHT,
-    font: {fontWeight: 'normal'}
 }
 
 ".description_metric[platform=android]": {
     top: '16dp',
     bottom: '16dp',
-    right: '10dp',
-    width: '100dp',
-    font: {fontWeight: 'normal', fontSize: '16sp'},
 }
