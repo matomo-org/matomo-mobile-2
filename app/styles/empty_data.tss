@@ -1,6 +1,7 @@
 
 
 ".container[platform=android]": {
+    backgroundColor: '#F3F6FA',
     top: '56dp',
     bottom: 0
 }
@@ -26,7 +27,7 @@
 
 "#title": {
     font: {fontWeight: 'bold', fontSize: 20},
-    color: '#7e7e7e',
+    color: '#10182F',
     top: 20,
     height: Ti.UI.SIZE
 }
@@ -38,7 +39,7 @@
 
 "#message": {
     font: {fontSize: 16},
-    color: '#7e7e7e',
+    color: '#52637A',
     top: 20,
     height: Ti.UI.SIZE,
     left: 30,
@@ -62,18 +63,18 @@
 
 ".refreshContainer": {
     borderWidth: 1,
-    borderRadius: 5,
-    borderColor: "#c0c0c0",
+    borderRadius: 12,
+    borderColor: "#007D82",
     width: Ti.UI.SIZE,
-    height: 40,
-    top: 40,
+    height: 48,
+    top: 24,
     bottom: 20,
-    backgroundColor: "#c0c0c0",
+    backgroundColor: "#007D82",
 }
 
 ".refreshContainer[platform=android]": {
-    height: '40dp',
-    top: '40dp',
+    height: '48dp',
+    top: '24dp',
     bottom: '16dp'
 }
 
@@ -81,11 +82,11 @@
     title: L('General_Refresh'),
     width: Ti.UI.SIZE,
     height: Ti.UI.FILL,
-    left: 50,
-    right: 50,
+    left: 24,
+    right: 24,
     color: '#ffffff',
-    backgroundColor: "#c0c0c0",
-    selectedColor: "#000000",
+    backgroundColor: "#007D82",
+    selectedColor: "#FFFFFF",
     font: {
         fontSize: 16,
         fontWeight: "bold"
@@ -94,8 +95,8 @@
 
 
 "#refresh[platform=android]": {
-    left: '50dp',
-    right: '50dp',
+    left: '24dp',
+    right: '24dp',
     font: {
         fontSize: '16sp',
         fontWeight: "bold"

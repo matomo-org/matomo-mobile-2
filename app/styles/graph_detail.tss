@@ -2,7 +2,7 @@
     backgroundColor: "white"
 }
 "#index[formFactor=handheld]": {
-    backgroundColor: "#eff0f1"
+    backgroundColor: "#F3F6FA"
 }
 
 
@@ -31,7 +31,7 @@
 ".separator": {
     bottom: 0,
     height: 2,
-    backgroundColor: '#bbbbbb',
+    backgroundColor: '#F47A36',
     left: 0,
     right: 0,
 }
@@ -50,7 +50,7 @@
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#cccccc',
+    backgroundColor: '#FFFFFF',
 }
 
 ".labelContainer": {
@@ -63,12 +63,12 @@
     text: ' ',
     ellipsize: true,
     maxLines: 1,
-    color: '#212121',
+    color: '#10182F',
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,
     left: 20,
     right: 20,
     font: { 
-        fontSize: 48
+        fontSize: 24
     }
 }
 
@@ -76,7 +76,7 @@
     left: '20dp',
     right: '20dp',
     font: { 
-        fontSize: '48sp'
+        fontSize: '24sp'
     }
 }
 
@@ -85,20 +85,20 @@
     ellipsize: true,
     maxLines: 1,
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,
-    top: 25,
+    top: 6,
     left: 20,
     right: 20,
-    color: '#666666',
+    color: '#52637A',
     font: { 
-        fontSize: 36
+        fontSize: 16
     }
 }
 
 "#reportDate[platform=android]": {
-    top: '25dp',
+    top: '6dp',
     left: '20dp',
     right: '20dp',
     font: { 
-        fontSize: '36sp'
+        fontSize: '16sp'
     }
 }

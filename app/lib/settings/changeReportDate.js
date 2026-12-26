@@ -107,24 +107,13 @@ exports.getCurrentReportDate = function () {
         return reportDate.label;
     }
 
-    return '';
+    var settings = getSettings();
+    return [settings.getReportPeriod(), settings.getReportDate()].filter(Boolean).join(' · ');
 };
 
-exports.open = function () 
-{
-    var options = getAvailableReportDateNames();
-
-    var params = {
-        title: L('Mobile_DefaultReportDate'),
-        options: options
-    };
-
-    params.buttonNames = [L('General_Cancel')];
-
-    var dialog = Ti.UI.createOptionDialog(params);
-    dialog.selectedIndex = currentSelectedReportDateIndex();
-    dialog.addEventListener('click', onReportDateChosen);
-
-    dialog.show();
-    dialog = null;
+exports.open = function () {
+    require('settings/choice').open(
+        L('Mobile_DefaultReportDate'), getAvailableReportDateNames(),
+        currentSelectedReportDateIndex(), onReportDateChosen
+    );
 };

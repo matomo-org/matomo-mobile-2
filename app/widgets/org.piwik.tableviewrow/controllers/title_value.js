@@ -10,6 +10,18 @@ var args = arguments[0] || {};
 $.title.text = args.title;
 $.value.text = args.value;
 
+// Constrain long addresses without altering their text for assistive technology.
+if (args.wrapValue) {
+    $.title.width = '34%';
+    $.title.wordWrap = true;
+    $.title.ellipsize = false;
+    $.value.width = '54%';
+    $.value.wordWrap = true;
+    $.value.ellipsize = false;
+    $.value.top = 11;
+    $.value.bottom = 11;
+}
+
 if (args.hasChild) {
     $.index.hasChild = true;
 }

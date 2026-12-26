@@ -1,0 +1,23 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:background="@drawable/mw_card" android:id="@+id/mw_root" android:padding="9dp" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" >
+    <TextView android:id="@+id/mw_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="15sp" android:textColor="#0e1328" android:textStyle="bold" android:layout_marginEnd="6dp"/>
+    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+        <TextView android:id="@+id/mw_site" android:layout_width="wrap_content" android:layout_height="wrap_content" android:forceDarkAllowed="false"
+        android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#0e1328" android:layout_gravity="end|center_vertical" android:gravity="center" android:background="@drawable/mw_pill" android:paddingHorizontal="8dp" android:paddingVertical="3dp"/>
+    </FrameLayout>
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" >
+    <TextView android:id="@+id/mw_total" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="29sp" android:textColor="#0e1328" android:textStyle="bold"/>
+    <ImageView android:id="@+id/mw_plot" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp" android:layout_marginStart="8dp" android:scaleType="fitXY"/>
+</LinearLayout>
+    <ImageView android:id="@+id/mw_large_plot" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.43" android:scaleType="fitXY" android:visibility="gone"/>
+    <TextView android:id="@+id/mw_period" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/mw_rows" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center_vertical" android:orientation="vertical"/>
+    </FrameLayout>
+    <TextView android:id="@+id/mw_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#0e1328" android:gravity="end"/>
+</LinearLayout>

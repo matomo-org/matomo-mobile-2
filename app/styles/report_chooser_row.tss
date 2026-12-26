@@ -1,29 +1,26 @@
 "#index": {
-    backgroundColor: '#0e1328',
-    selectedBackgroundColor: '#0f1429',
-    backgroundSelectedColor: '#0f1429',
-    backgroundFocusedColor: 'black',
+    backgroundColor: '#FFFFFF',
+    selectedBackgroundColor: '#D9F2F1',
+    backgroundSelectedColor: '#D9F2F1',
+    backgroundFocusedColor: '#D9F2F1',
     height: Ti.UI.SIZE,
 }
 
 "#title": {
+    font: {fontSize: '16sp'},
     top: 12,
-    left: 10,
+    left: '16dp',
     wordWrap: true,
     ellipsize: false,
-    color: '#eff0f1',
-    font: {fontSize: 15},
+    color: '#10182F',
     right: 10,
     height: Ti.UI.SIZE,
     bottom: 12
 }
 
-
 "#title[platform=android]": {
     touchEnabled: false,
     top: '16dp',
-    left: '10dp',
-    font: {fontSize: '15sp'},
     right: '10dp',
     bottom: '16dp'
 }

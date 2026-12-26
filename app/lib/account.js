@@ -28,7 +28,7 @@ function onSiteSelected(event)
 var firstTime = true;
 function openDashboard(account)
 {
-    var dashboard = Alloy.createController('all_websites_dashboard', {enableGoBack: !firstTime});
+    var dashboard = Alloy.createController('all_websites_dashboard', {enableGoBack: !firstTime, restoreLastSite: firstTime});
     dashboard.on('websiteChosen', onSiteSelected);
     dashboard.on('websiteChosen', function () {
         this.close();
@@ -45,7 +45,7 @@ function setDefaultReportDateIfNeeded(account)
 
     if (!settings.hasReportDate()) {
         var reportDate = new (require('report/date'));
-        reportDate.setReportDate(account.getDefaultReportDate());
+        reportDate.setReportDate(require('report/date').accountDefault(account.getDefaultReportDate()));
 
         settings.setReportDateAndPeriod(reportDate.getPeriod(), reportDate.getDate());
         settings.save();

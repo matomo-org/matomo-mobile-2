@@ -91,6 +91,7 @@ function createOverview (visitor, accessUrl)
     if (visitor.visitIp) {
         rows.push(createRow({title: L('General_VisitorIP'),
                              className: 'visitorTableViewRow',
+                             wrapValue: String(visitor.visitIp).indexOf(':') !== -1,
                              value: visitor.visitIp}));
     }
     

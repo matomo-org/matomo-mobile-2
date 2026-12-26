@@ -5,7 +5,7 @@
 "#index": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     backButtonTitle: L('Mobile_NavigationBack')
 },
 
@@ -26,17 +26,17 @@
 }
 
 "#reportTable": {
+    backgroundColor: '#FFFFFF',
     top: 0,
-    separatorColor: '#e8e8e8'
+    separatorColor: '#DBE3ED'
 },
-
 
 "TableViewRow[platform=android]": {
     height: Ti.UI.SIZE
 },
 
-
 ".footerView": {
+    backgroundColor: '#F3F6FA',
     height: Ti.UI.SIZE,
     width: Ti.UI.FILL,
 }
@@ -56,4 +56,3 @@
     height: '19dp',
     image: '/images/piwik_logo_light_footer.png'
 }
-

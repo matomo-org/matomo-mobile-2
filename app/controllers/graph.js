@@ -59,8 +59,6 @@ function updateImage(graphUrl)
     var graph = require('Piwik/PiwikGraph');
     var imageWithSize = graph.appendSize(graphUrl, $.image.getWidth(), $.image.getHeight(), true);
     
-    console.debug('imageUrlWithSize', imageWithSize);
-
     if (!imageWithSize || !require('ui/helper').isTitaniumCompatibleImageUrl(imageWithSize)) {
         return;
     }

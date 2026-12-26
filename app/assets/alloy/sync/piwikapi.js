@@ -192,3 +192,7 @@ function addAbortXhrFeature (Collection)
 
 module.exports.sync = Sync;
 module.exports.afterCollectionCreate = addAbortXhrFeature;
+// Keep authentication and network policy inside the existing Matomo adapter.
+exports.readWidgetReport = function (account, method, params, success, failure) {
+    readFromApi(prepareApiRequest(method, params, account), success, failure);
+};

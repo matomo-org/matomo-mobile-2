@@ -32,6 +32,17 @@
                         <category android:name="android.intent.category.LAUNCHER"/>
                     </intent-filter>
                 </activity>
+                <activity android:name="org.piwik.mobile2.widgets.Configure" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"/>
+                <receiver android:name="org.piwik.mobile2.dashboard.ReportsReceiver" android:exported="false"/>
+                <receiver android:name="org.piwik.mobile2.widgets.Refresh" android:exported="false"/>
+                <receiver android:name="org.piwik.mobile2.widgets.Live" android:label="Ao vivo" android:exported="false">
+                    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+                    <meta-data android:name="android.appwidget.provider" android:resource="@xml/matomo_widget"/>
+                </receiver>
+                <receiver android:name="org.piwik.mobile2.widgets.Visits" android:label="Last Visits" android:exported="false">
+                    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+                    <meta-data android:name="android.appwidget.provider" android:resource="@xml/matomo_widget"/>
+                </receiver>
             </application>
             <supports-screens android:anyDensity="true" android:largeScreens="true" android:normalScreens="true" android:smallScreens="true" xlargeScreens="true"/>
             <uses-sdk android:installLocation="preferExternal" android:minSdkVersion="33" />

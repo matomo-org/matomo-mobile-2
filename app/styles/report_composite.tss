@@ -1,5 +1,5 @@
 "#index": {
-    backgroundColor: "#eff0f1",
+    backgroundColor: "#F3F6FA",
     backButtonTitleImage: 'blank.png'
 }
 
@@ -18,6 +18,7 @@
 }
 
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -28,7 +29,7 @@
 
 "#content": {
     layout: "vertical",
-    backgroundColor: "#eff0f1",
+    backgroundColor: "#F3F6FA",
     contentHeight: 'auto',
     showVerticalScrollIndicator: true
 }
@@ -37,7 +38,6 @@
     top: '56dp',
     scrollType: 'vertical'
 }
-
 
 "#headerBar[formFactor=handheld]": {
     actionItem1: {icon: '/images/ic_more_vert_white_24dp.png'},

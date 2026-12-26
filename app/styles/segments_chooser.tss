@@ -12,11 +12,13 @@
 
 
 "#segmentsTable": {
-    separatorColor: '#e0e0e0'
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DFE6EF'
 }
 
 
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -26,7 +28,7 @@
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
     visible: true,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 5
 },
 
@@ -37,7 +39,7 @@
 "#content": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 3
 },
 
@@ -47,12 +49,13 @@
 
 
 "TableViewRow[platform=android]": {
+    backgroundColor: '#FFFFFF',
     leftImage: '/images/spacer_16x16.png',
     right: '16dp',
     top: '16dp',
     bottom: '16dp',
-    color: '#333',
-    backgroundSelectedColor: '#a9a9a9'
+    color: '#10182F',
+    backgroundSelectedColor: '#DDF2F2'
 }
 
 

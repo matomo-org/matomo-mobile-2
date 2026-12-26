@@ -1,5 +1,5 @@
 "#index": {
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     backButtonTitle: L('Mobile_NavigationBack')
 }
 
@@ -20,7 +20,7 @@
     zIndex: 2, 
     width: 1, 
     top: 17, 
-    backgroundColor: '#e6e6e6', 
+    backgroundColor: '#DBE3ED',
     height: 0,
 }
 
@@ -46,7 +46,7 @@
 }
 
 ".separator": {
-    backgroundColor: "#dcdcdc",
+    backgroundColor: "#DBE3ED",
     height: 1,
     top: 0
 }
@@ -79,22 +79,19 @@
 }
 
 "#dimensions": {
+    backgroundColor: '#FFFFFF',
     height: Ti.UI.SIZE,
     layout: "vertical",
-    top: 17,
-    left: 10,
-    right: 10,
+    top: '17dp',
+    left: '12dp',
+    right: '12dp',
     bottom: 10,
     borderWidth: 1,
-    borderRadius: 5,
-    borderColor: "#e6e6e6"
+    borderRadius: '14dp',
+    borderColor: "#DBE3ED"
 }
 
 "#dimensions[platform=android]": {
-    top: '17dp',
-    left: '10dp',
-    right: '10dp',
     bottom: '10dp',
     borderWidth: '1dp',
-    borderRadius: 0,
 }

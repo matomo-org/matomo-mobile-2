@@ -1,27 +1,22 @@
 "#index": {
     height: 336,
-    borderRadius: 5,
-    borderColor: "#d3d3d3",
+    borderRadius: '14dp',
+    borderColor: "#DBE3ED",
     borderWidth: 1,
-    backgroundColor: 'white',
-    top: 10,
-    left: 10,
-    right: 10,
+    backgroundColor: '#FFFFFF',
+    top: '12dp',
+    left: '12dp',
+    right: '12dp',
 }
-
 
 "#index[platform=android]": {
     height: '352dp',
-    borderRadius: 0,
     borderWidth: '1dp',
-    top: '8dp',
-    left: '8dp',
-    right: '8dp'
 }
 
 "#loading": {
     text: '',
-    color: '#7e7e7e',
+    color: '#52637A',
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,
     left: 10,
     right: 10,

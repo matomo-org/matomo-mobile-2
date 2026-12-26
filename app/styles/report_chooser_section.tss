@@ -1,31 +1,23 @@
 "#index": {
-    backgroundImage: '/images/tableviewsection_background_dark.png',
+    backgroundColor: '#F3F6FA',
     height: Ti.UI.SIZE,
-}
-
-
-"#index[platform=android]": {
-    backgroundImage: '/images/tableviewsection_background_dark.png'
 }
 
 "#title": {
+    font: {fontSize: '14sp', fontWeight: 'bold'},
     top: 8,
-    left: 10,
+    left: '16dp',
     wordWrap: true,
     ellipsize: false,
-    color: '#eff0f1',
-    font: {fontSize: 13},
+    color: '#007D82',
     right: 10,
     height: Ti.UI.SIZE,
     bottom: 8,
-    textTransform: 'uppercase'
+    textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT
 }
 
 "#title[platform=android]": {
     top: '8dp',
-    left: '10dp',
-    font: {fontSize: '13sp'},
     right: '10dp',
     bottom: '8dp',
-    textTransform: 'uppercase'
 }

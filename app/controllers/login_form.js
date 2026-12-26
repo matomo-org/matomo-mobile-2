@@ -13,6 +13,22 @@ function L(key)
 var args = arguments[0] || {};
 var accounts = args.accounts || false;
 
+if (OS_ANDROID) {
+    var nightMode = Ti.UI.USER_INTERFACE_STYLE_DARK !== undefined && Ti.UI.userInterfaceStyle === Ti.UI.USER_INTERFACE_STYLE_DARK;
+    var fieldColor = nightMode ? "#202B40" : "#F1F6FA";
+    $.textFieldContainer.backgroundColor = fieldColor;
+    $.textFieldContainer.borderColor = nightMode ? "#486172" : "#C3D9DD";
+    [$.url, $.username, $.password, $.appSpecificToken].forEach(function (input) {
+        input.backgroundColor = fieldColor;
+        input.color = nightMode ? "#F4F6FF" : "#0E1328";
+        input.hintTextColor = nightMode ? "#BCC8DB" : "#506077";
+    });
+    $.loginbutton.backgroundColor = nightMode ? "#67E9E5" : "#006B70";
+    $.loginbutton.color = nightMode ? "#0E1328" : "#FFFFFF";
+    $.appSpecificLoginNotice.color = $.usernameLoginNotice.color = nightMode ? "#67E9E5" : "#006B70";
+    $.anonymousLoginNotice.color = nightMode ? "#BCC8DB" : "#506077";
+}
+
 function onUrlReturn () 
 {
     onUrlBlur();

@@ -1,10 +1,10 @@
 ".container": {
-    opacity: 0.9, 
+    opacity: 1,
     visible: true,
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#bbbbbb',
+    backgroundColor: '#FFFFFF',
     height: 40,
     zIndex: 999,
 }
@@ -18,7 +18,7 @@
 
 
 "#switchButton[platform=android]": {
-    color: '#212121',
+    color: '#007D82',
     right: '16dp',
     top: '1dp',
     height: '38dp',

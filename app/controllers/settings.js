@@ -47,7 +47,7 @@ function onItemClick(event)
     }
 
     var callback = item.properties.callback;
-    if (callback && callbacks[callback]) {
+    if (callbacks && callback && callbacks[callback]) {
         callbacks[callback]();
     }
 }
@@ -178,29 +178,23 @@ function setSubtitle(section, itemIndex, subtitle)
     }
 
     item.subtitle = {text: subtitle};
-
+    item.indicator = {text: '›'};
+    item.properties.accessibilityLabel = item.title.text;
+    item.properties.accessibilityValue = subtitle;
     section.updateItemAt(itemIndex, item);
 }
 
-function setHasCheck(uiRowIfTableView, indexOfItemIfListView, enabled) 
+function setHasCheck(uiRowIfTableView, indexOfItemIfListView, enabled)
 {
-    if (!supportsListView()) {
-        return uiRowIfTableView.setHasCheck(enabled);
-    }
-
     var item = $.basic.getItemAt(indexOfItemIfListView);
-
     if (!item) {
-        console.log('set has check not possible, no item');
         return;
     }
-
-    if (enabled) {
-        item.template = 'checkedTemplate';
-    } else {
-        item.template = 'uncheckedTemplate';
-    }
-
+    var value = L(enabled ? 'General_Yes' : 'General_No');
+    item.subtitle = {text: value, color: enabled ? '#007D82' : '#52637A'};
+    item.indicator = {text: enabled ? '✓' : '○', color: enabled ? '#007D82' : '#52637A'};
+    item.properties.accessibilityLabel = item.title.text;
+    item.properties.accessibilityValue = value;
     $.basic.updateItemAt(indexOfItemIfListView, item);
 }
 
@@ -215,6 +209,8 @@ function updateAllDisplayedSettingsValues()
 {
     updateWindowTitle();
 
+    $.advanced.headerTitle = L('Mobile_Advanced');
+    $.settingsTable.footerTitle = L('Mobile_LoginToPiwikToChangeSettings');
     if (supportsListView()) {
         setTitle($.basic, 0, L('General_Language'));
         setTitle($.basic, 1, L('Mobile_DefaultReportDate'));

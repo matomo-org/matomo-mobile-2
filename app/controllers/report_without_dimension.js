@@ -194,17 +194,20 @@ function renderMetricTile (processedReportModel, index)
     var sortColumnModel  = processedReportModel.getSortOrder();
     var sortColumnReport = processedReportCollection.getSortOrder(); 
 
-    var labelColor = (sortColumnReport == sortColumnModel) ? '#01b4b8' : '#212121';
-    var valueColor = (sortColumnReport == sortColumnModel) ? '#01b4b8' : '#7e7e7e';
+    var selected = sortColumnReport == sortColumnModel;
+    var numberColor = selected ? '#007D82' : '#10182F';
+    var captionColor = selected ? '#007D82' : '#52637A';
 
     if (0 == (index % 2)) {
         containerRow = Ti.UI.createView({height: Ti.UI.SIZE, width: Ti.UI.FILL, layout: 'horizontal'});
         $.dimensions.add(containerRow);
     } 
-    var outerContainer = Ti.UI.createView({height: Ti.UI.SIZE, width: '49%', backgroundSelectedColor: '#dcdcdc'});
+    var outerContainer = Ti.UI.createView({height: Ti.UI.SIZE, width: '49%', backgroundSelectedColor: '#D9F2F1',
+        backgroundColor: selected ? '#EAF8F7' : '#FFFFFF',
+        accessibilityLabel: title + ', ' + value});
     var metricContainer = Ti.UI.createView({height: Ti.UI.SIZE, width: Ti.UI.FILL, top: toUnit(22), bottom: toUnit(25), layout: 'vertical', touchEnabled: false});
-    var value = Ti.UI.createLabel({text: value, textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER, top: 0, font: {fontSize: toUnit(25), fontWeight: 'bold'}, color: labelColor, left: toUnit(10), right: toUnit(10), height: Ti.UI.SIZE, touchEnabled: false});
-    var label = Ti.UI.createLabel({text: (title + '').toUpperCase(), textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER, font: {fontSize: toUnit(13), fontWeight: 'bold'}, height: Ti.UI.SIZE, top: toUnit(5), color: valueColor, left: toUnit(10), right: toUnit(10), touchEnabled: false});
+    var value = Ti.UI.createLabel({text: value, textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER, top: 0, font: {fontSize: '23sp', fontWeight: 'bold'}, color: numberColor, left: toUnit(10), right: toUnit(10), height: Ti.UI.SIZE, touchEnabled: false});
+    var label = Ti.UI.createLabel({text: title, textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER, font: {fontSize: '14sp', fontWeight: 'bold'}, height: Ti.UI.SIZE, top: toUnit(8), color: captionColor, left: toUnit(10), right: toUnit(10), touchEnabled: false});
     metricContainer.add(value);
     metricContainer.add(label);
     label = null;
@@ -223,7 +226,7 @@ function renderMetricTile (processedReportModel, index)
     outerContainer  = null;
 
     if (1 == (index % 2)) {
-        var horizontalSeparator = Ti.UI.createView({height: toUnit(1), backgroundColor: '#e6e6e6', width: Ti.UI.FILL});
+        var horizontalSeparator = Ti.UI.createView({height: toUnit(1), backgroundColor: '#DBE3ED', width: Ti.UI.FILL});
         $.dimensions.add(horizontalSeparator);
         horizontalSeparator = null;
     }
@@ -253,7 +256,9 @@ function onStatisticsFetched(processedReportCollection)
     
     showReportContent();
 
-    $.reportGraphCtrl.update(processedReportCollection, accountModel);
+    $.reportGraphCtrl.update(processedReportCollection, accountModel, {
+        colors: 'F47A36,F47A36,F47A36,F47A36,007D82,10182F,52637A,FFBC85,FFFFFF'
+    });
 
     processedReportCollection.forEach(renderMetricTile);
 }

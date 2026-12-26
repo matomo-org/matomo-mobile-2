@@ -7,6 +7,7 @@
 
 var accounts = Alloy.Collections.appAccounts;
 accounts.fetch();
+if (OS_ANDROID) require("androidWidgets").start(accounts);
 
 function updateReportDate()
 {
@@ -29,7 +30,11 @@ function updateReportDate()
 
 (function () {
     var settings = Alloy.createCollection('AppSettings').settings();
-    settings.on('change:reportDate', updateReportDate);
+    settings.on('change', function () {
+        if (settings.hasChanged('reportPeriod') || settings.hasChanged('reportDate')) {
+            updateReportDate();
+        }
+    });
     updateReportDate();
 })();
 
@@ -81,6 +86,10 @@ function showEntryScreen(account)
 function openStatistics(siteModel, accountModel)
 {
     require('session').setWebsite(siteModel, accountModel);
+    require("materialDashboard").open(siteModel, accountModel, openLegacyReports);
+}
+
+function openLegacyReports() {
 
     if (Alloy.isTablet) {
         Alloy.createController('report_chooser').open();

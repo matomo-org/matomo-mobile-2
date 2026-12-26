@@ -6,16 +6,16 @@
 
 "#searchBar": {
     top: 0,
-    barColor: "#cccccc",
+    barColor: "#F3F6FA",
     showCancel: true,
-    tintColor: '#212121'
+    tintColor: '#007D82'
 },
 
 "#searchBar[platform=android]": {
-    backgroundColor: '#eff0f1',
-    color: '#000',
-    hintTextColor: '#666',
-    height: '43dp',
+    backgroundColor: '#FFFFFF',
+    color: '#10182F',
+    hintTextColor: '#52637A',
+    height: '54dp',
     width: '100%',
     hintText: L('Mobile_SearchWebsite')
 },
@@ -25,7 +25,8 @@
 },
 
 "#websitesTable": {
-    separatorColor: '#e0e0e0'
+    backgroundColor: '#F3F6FA',
+    separatorColor: '#DCE6EB'
 }
 
 
@@ -34,7 +35,7 @@
     font: {fontSize: 13},
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
-    color: "#000000",
+    color: "#52637A",
     left: 0
 }
 
@@ -44,6 +45,7 @@
 }
 
 ".quickInfoValue": {
+    color: '#10182F',
     font: {fontSize: 13},
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
@@ -65,6 +67,7 @@
 
 
 "#loadingLabel": {
+    color: '#52637A',
     text: L('General_LoadingData')
 },
 
@@ -76,7 +79,7 @@
 
 "#useSearchHintLabel": {
     font: {fontSize: 13},
-    color: '#888888',
+    color: '#52637A',
     height: Ti.UI.SIZE,
     textAlign: Ti.UI.TEXT_ALIGNMENT_LEFT,
     top: 5,
@@ -106,7 +109,7 @@
 
 
 ".websiteNameLabel[platform=android]": {
-    left: '16dp', 
+    left: '20dp', color: '#10182F', font: {fontSize: '16sp', fontWeight: 'bold'},
     right: '120dp',
     touchEnabled: false
 }
@@ -117,7 +120,7 @@
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
     visible: true,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 5
 },
 
@@ -128,7 +131,7 @@
 "#content": {
     height: Ti.UI.FILL,
     width: Ti.UI.FILL,
-    backgroundColor: 'white',
+    backgroundColor: '#F3F6FA',
     zIndex: 3
 },
 
@@ -151,8 +154,9 @@
 
 
 "TableViewRow[platform=android]": {
+    backgroundColor: '#FFFFFF',
     height: Ti.UI.SIZE,
-    backgroundSelectedColor: '#a9a9a9'
+    backgroundSelectedColor: '#DDF2F2'
 },
 
 ".space": {
@@ -166,7 +170,7 @@
 
 ".shadow": {
     height: 1,
-    backgroundColor: "#cccccc"
+    backgroundColor: "#F3F6FA"
 },
 
 ".shadow[platform=android]": {

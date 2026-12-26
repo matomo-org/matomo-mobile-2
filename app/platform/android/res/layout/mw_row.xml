@@ -1,0 +1,12 @@
+<LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal" xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:id="@+id/mw_city" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" android:gravity="start" android:layout_weight="3" android:paddingVertical="2dp" android:textStyle="bold"/>
+    <TextView android:id="@+id/mw_phone" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" android:gravity="end" android:layout_weight="1" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/mw_desktop" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" android:gravity="end" android:layout_weight="1" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/mw_tablet" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" android:gravity="end" android:layout_weight="1" android:paddingVertical="2dp"/>
+    <TextView android:id="@+id/mw_sum" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="#0e1328" android:gravity="end" android:layout_weight="1" android:paddingVertical="2dp" android:textStyle="bold"/>
+</LinearLayout>
