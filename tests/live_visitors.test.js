@@ -13,7 +13,7 @@ function events() {
     return emitter;
 }
 
-function report() {
+function report(seconds = 45) {
     const app = events(), index = events(), requests = [], timers = new Map();
     let next = 0, countdown = false;
     const session = Object.assign(events(), {
@@ -21,6 +21,7 @@ function report() {
     });
     const noop = () => {};
     const modules = {
+        mobilePreferences: {getSeconds: () => seconds},
         session, layout: {open: noop}, L: key => key,
         'ui/helper': {getAndroidActivity: () => ({})},
         'ui/emptydata': function () { this.cleanupIfNeeded = this.show = noop; }
@@ -114,4 +115,16 @@ test('closing removes lifecycle listeners and ignores late results', () => {
     r.expect();
     for (const event of ['pause', 'resume']) assert.equal(r.app.listenerCount(event), 0);
     assert.equal(r.index.listenerCount('blur'), 0);
+});
+
+test('classic live report uses the configured interval after each response', () => {
+    for (const seconds of [5, 30, 120]) {
+        const r = report(seconds);
+        r.reply();
+        r.expect(seconds * 1000);
+        r.tick();
+        r.expect();
+        r.reply();
+        r.expect(seconds * 1000);
+    }
 });

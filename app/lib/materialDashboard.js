@@ -2,6 +2,8 @@
 var Alloy = require('alloy'), session = require('session'), reports = require('mobileReports');
 var active, generation = 0;
 var periods = ['today','yesterday','last7','last30'];
+var preferences = require('mobilePreferences');
+var screens = ['home', 'live', 'reports'];
 
 function selectionKey(account) {
     return 'dashboard.lastSite.' + account.get('id');
@@ -28,15 +30,23 @@ exports.open = function (site, account, legacy) {
     var fallback = Ti.UI.createButton({title:'Abrir relatórios',visible:false,height:'52dp'});
     holder.add(fallback);
     var accounts = Alloy.Collections.appAccounts;
-    var request, siteRequest, available = [], selected = 'last7', tab = 0;
+    var start = preferences.getStart();
+    var request, siteRequest, available = [], selected = 'last7', tab = Math.max(0, screens.indexOf(start));
+    var paused = false, focused = false, ready = false, busy = false, loaded = false;
+    var timer, lastLive = 0, first = true;
     var current = active = {close:function () { layout.close(holder); }};
     var visible = false, seq = 0, token = String(++generation);
     var readyTimer;
 
-    function cancel() {
+    function cancelReport() {
+        clearTimeout(timer);
         ++seq;
+        busy = false;
         if (request && request.abort) request.abort();
         request = null;
+    }
+    function cancel() {
+        cancelReport();
         if (siteRequest) siteRequest.abortRunningRequests();
         siteRequest = null;
         clearTimeout(readyTimer);
@@ -50,28 +60,84 @@ exports.open = function (site, account, legacy) {
     function valid() {
         return active === current && accounts.get(account.get('id')) && account.get('active') !== false;
     }
-    function fetch() {
+    function canPoll() {
+        return visible && ready && focused && !paused && tab === 1 && loaded && valid();
+    }
+    function schedule() {
+        clearTimeout(timer);
+        if (!canPoll() || busy) return;
+        var elapsed = Math.max(0, Date.now() - lastLive);
+        timer = setTimeout(function () {
+            if (canPoll() && !busy) fetch(true);
+        }, Math.max(0, preferences.getSeconds() * 1000 - elapsed));
+    }
+    function fetch(liveOnly) {
+        if (!visible || paused || busy || !valid()) return;
+        clearTimeout(timer);
+        busy = true;
+        var version = ++seq;
+        function complete(error, data) {
+            if (version !== seq || !visible || !valid()) return;
+            busy = false;
+            request = null;
+            lastLive = Date.now();
+            if (!liveOnly) loaded = !error && !!data;
+            send(liveOnly ? 'liveResult' : 'result', {
+                key:token, period:selected, error:!!error || !data, data:error ? null : data
+            });
+            schedule();
+        }
+        if (!liveOnly) {
+            loaded = false;
+            send('loading',{key:token,period:selected});
+        }
+        var handle = liveOnly ? reports.fetchLive(account,site,complete) :
+            reports.fetch(account,site,selected,complete);
+        if (busy && version === seq) request = handle;
+    }
+    function pause() {
+        paused = true;
+        clearTimeout(readyTimer);
+        if (visible) cancel();
+    }
+    function resume() {
+        if (!paused) return;
+        paused = false;
         if (!visible || !valid()) return;
-        cancel();
-        var version = seq;
-        send('loading',{key:token,period:selected});
-        request = reports.fetch(account,site,selected,function (error,data) {
-            if (!visible || version !== seq || !valid()) return;
-            send('result',{key:token,period:selected,error:!!error || !data,data:error ? null : data});
-        });
+        if (!ready) fallback.show();
+        else if (!loaded) fetch();
+        else schedule();
+    }
+    function visits() {
+        if (!valid() || paused || session.getAccount() !== account || session.getWebsite() !== site) return false;
+        hide();
+        Alloy.createController('visitor_log').open();
+        return true;
+    }
+    function settings() {
+        return {key:token,seconds:preferences.getSeconds(),start:preferences.getStart()};
     }
     function show() {
         if (active !== current || visible) return;
         if (!valid()) { current.close(); return; }
         if (session.getAccount() === account && session.getWebsite()) site = session.getWebsite();
+        if (first) {
+            first = false;
+            if (start === 'visits' && visits()) return;
+        }
+        ready = focused = loaded = false;
         visible = true;
         fallback.hide();
         token = String(++generation);
-        readyTimer = setTimeout(function () { if (visible) fallback.show(); },3000);
-        send('open',{key:token,site:site.getName(),period:selected,tab:tab});
+        if (!paused) readyTimer = setTimeout(function () { if (visible) fallback.show(); },3000);
+        var state = settings();
+        state.site = site.getName();
+        state.period = selected;
+        state.tab = tab;
+        send('open',state);
     }
     function pick() {
-        if (siteRequest) return;
+        if (siteRequest || paused) return;
         var key = token;
         siteRequest = Alloy.createCollection('piwikWebsites');
         siteRequest.fetchWebsites('nb_visits',{
@@ -117,10 +183,32 @@ exports.open = function (site, account, legacy) {
         if (!visible || e.key !== token || active !== current) return;
         if (typeof e.tab === 'number') tab = e.tab;
         switch(e.action) {
-        case 'ready': clearTimeout(readyTimer); fetch(); break;
+        case 'ready':
+            if (ready) break;
+            ready = true;
+            clearTimeout(readyTimer);
+            fallback.hide();
+            fetch();
+            break;
+        case 'focus': focused = e.value === 'yes'; schedule(); break;
+        case 'tab': schedule(); break;
+        case 'seconds':
+            if (preferences.setSeconds(Number(e.value))) schedule();
+            send('settings',settings());
+            break;
+        case 'start':
+            preferences.setStart(e.value);
+            send('settings',settings());
+            break;
+        case 'visits': visits(); break;
         case 'refresh': fetch(); break;
         case 'period':
-            if (periods.indexOf(e.value) >= 0) { selected = e.value; fetch(); }
+            if (periods.indexOf(e.value) >= 0 && selected !== e.value) {
+                cancelReport();
+                selected = e.value;
+                loaded = false;
+                fetch();
+            }
             break;
         case 'sites': pick(); break;
         case 'choose':
@@ -150,6 +238,8 @@ exports.open = function (site, account, legacy) {
     function dispose() {
         hide();
         Ti.App.removeEventListener('matomoReports',route);
+        Ti.App.removeEventListener('pause',pause);
+        Ti.App.removeEventListener('resume',resume);
         accounts.off('remove change:accessUrl change:username change:tokenAuth',invalidate);
         if (active === current) active = null;
     }
@@ -159,6 +249,8 @@ exports.open = function (site, account, legacy) {
     fallback.addEventListener('click',function () { hide(); legacy(); });
     accounts.on('remove change:accessUrl change:username change:tokenAuth',invalidate);
     Ti.App.addEventListener('matomoReports',route);
+    Ti.App.addEventListener('pause',pause);
+    Ti.App.addEventListener('resume',resume);
     Ti.App.Properties.setString(selectionKey(account),String(site.getSiteId()));
     layout.open(holder);
     show();

@@ -35,7 +35,11 @@ final class Dashboard {
     final String key,site;
     final Activity host;
     final SharedPreferences prefs;
-    final Handler main=new Handler(Looper.getMainLooper());
+    static final int[] INTERVALS={5,10,15,30,45,60,90,120};
+    static final String[] STARTS={"home","live","reports","visits"};
+    static final String[] DESTINATIONS={"Visão geral","Visitantes em tempo real","Relatórios por canal","Registro de visitantes"};
+    int seconds;
+    String start;
     Context context;
     Dialog window;
     BottomSheetDialog sheet;
@@ -45,27 +49,37 @@ final class Dashboard {
     int tab,ink,muted,line,accent,surface,base,card,positive;
     String period;
     boolean dark,loading=true,failed;
-    JSONObject data;
-    long updated;
-    private final Runnable periodic = new Runnable() {
-        @Override public void run() {
-            if(window==null || !window.isShowing()) return;
-            if (tab==1 && window.getWindow().getDecorView().hasWindowFocus() && !loading) request("refresh","");
-            main.postDelayed(this,60000);
-        }
-    };
+    JSONObject data, liveData;
+    long updated, liveUpdated;
 
     Dashboard(Activity host,JSONObject state) {
         this.host=host;
         key=state.optString("key");
         site=state.optString("site");
+        readSettings(state);
         period=state.optString("period","last7");
         tab=Math.max(0,Math.min(3,state.optInt("tab")));
         prefs=host.getSharedPreferences("matomo.appearance",Context.MODE_PRIVATE);
     }
     void request(String action,String value) { ReportsReceiver.dispatch(key,tab,action,value); }
+    void readSettings(JSONObject state) {
+        seconds=state.optInt("seconds",60);
+        start=state.optString("start","home");
+    }
     void receive(String action,JSONObject payload) {
         if("close".equals(action)) { dismiss(); return; }
+        if("settings".equals(action)) {
+            readSettings(payload);
+            if(tab==3) draw(false);
+            return;
+        }
+        if("liveResult".equals(action)) {
+            if(!period.equals(payload.optString("period"))) return;
+            liveData=payload.optJSONObject("data");
+            liveUpdated=liveData==null?0:System.currentTimeMillis();
+            if(tab==1) draw(false);
+            return;
+        }
         if("sites".equals(action)) { sites(payload.optJSONArray("sites")); return; }
         if("loading".equals(action)) {
             String next=payload.optString("period");
@@ -75,20 +89,19 @@ final class Dashboard {
             loading=false;
             failed=payload.optBoolean("error") || payload.optJSONObject("data")==null;
             data=payload.optJSONObject("data");
-            if(!failed) updated=System.currentTimeMillis();
+            liveData=failed?null:data.optJSONObject("live");
+            if(!failed) updated=liveUpdated=System.currentTimeMillis();
         } else return;
         draw(false);
     }
     void dismiss() {
-        main.removeCallbacksAndMessages(null);
         if(sheet!=null) sheet.dismiss();
         if(window!=null) window.dismiss();
-        data=null;
+        data=liveData=null;
     }
     void show() {
         setup();
         request("ready","");
-        main.postDelayed(periodic,60000);
     }
     private void setup() {
         String mode=prefs.getString("mode","system");
@@ -106,7 +119,12 @@ final class Dashboard {
         card=dark?0xff1c3040:0xffedfafa;
         context=new ContextThemeWrapper(host,R.style.ReportsSurface);
         ((ContextThemeWrapper)context).applyOverrideConfiguration(config);
-        window=new Dialog(context,R.style.ReportsSurface);
+        window=new Dialog(context,R.style.ReportsSurface) {
+            @Override public void onWindowFocusChanged(boolean focused) {
+                super.onWindowFocusChanged(focused);
+                if(this==window) request("focus",focused?"yes":"no");
+            }
+        };
         window.setOwnerActivity(host);
         window.setCanceledOnTouchOutside(false);
         window.setCancelable(false);
@@ -159,12 +177,16 @@ final class Dashboard {
         ColorStateList tint=new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{accent,ink});
         nav.setItemIconTintList(tint);
         nav.setItemTextColor(tint);
-        for(int i=0;i<TABS.length;i++) nav.getMenu().add(0,100+i,i,TABS[i]).setIcon(ICONS[i]);
+        for(int i=0;i<TABS.length;i++) {
+            String name=i==3?"Mais opções e preferências":DESTINATIONS[i];
+            nav.getMenu().add(0,100+i,i,TABS[i]).setIcon(ICONS[i])
+                .setContentDescription(name).setTooltipText(name);
+        }
         nav.setSelectedItemId(100+tab);
         nav.setOnItemSelectedListener(item->{
             tab=item.getItemId()-100;
             draw(true);
-            if(tab==1 && !loading && System.currentTimeMillis()-updated>=60000) request("refresh","");
+            request("tab","");
             return true;
         });
         root.addView(nav,FILL,WRAP);
@@ -218,6 +240,7 @@ final class Dashboard {
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return v;
     }
     void press(View v,Runnable action) {
+        v.setFocusable(true);
         v.setMinimumHeight(dp(48));
         v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x2401b4b8),null,new ColorDrawable(Color.WHITE)));
         v.setOnClickListener(x->action.run());
@@ -251,7 +274,11 @@ final class Dashboard {
         TextView heading=label(title,20,ink,true);
         heading.setAccessibilityHeading(true);
         row.addView(heading,weight(1));
-        if(tap!=null) row.addView(button("Ver tudo",0,Color.TRANSPARENT,accent,tap));
+        if(tap!=null) {
+            MaterialButton all=button("Ver tudo",0,Color.TRANSPARENT,accent,tap);
+            all.setContentDescription("Ver tudo: "+title);
+            row.addView(all);
+        }
         body.addView(row,FILL,WRAP);
     }
     LinearLayout entry(LinearLayout parent,int icon,String title,String note,String amount,Runnable tap) {
@@ -272,6 +299,9 @@ final class Dashboard {
         row.addView(left,weight(1));
         if(amount!=null) row.addView(label(amount,14,ink,true));
         if(tap!=null) {
+            row.setContentDescription(title+(TextUtils.isEmpty(note)?"":", "+note)
+                +(amount==null || "✓".equals(amount)?"":", "+amount));
+            if("✓".equals(amount)) row.setSelected(true);
             row.addView(icon(R.drawable.mr_chevronright,muted,18));
             press(row,tap);
         }
@@ -282,13 +312,27 @@ final class Dashboard {
         if(sheet!=null) sheet.dismiss();
         sheet=new BottomSheetDialog(context);
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        sheet.setDismissWithAnimation(false);
+        LinearLayout panel=vertical();
+        panel.setBackgroundColor(base);
+        panel.setAccessibilityPaneTitle(title);
+        LinearLayout header=horizontal();
+        header.setPadding(dp(22),dp(12),dp(10),dp(8));
+        TextView heading=label(title,22,ink,true);
+        heading.setAccessibilityHeading(true);
+        header.addView(heading,weight(1));
+        MaterialButton close=button("Fechar",0,surface,accent,sheet::dismiss);
+        close.setContentDescription("Fechar: "+title);
+        header.addView(close);
+        panel.addView(header,FILL,WRAP);
         ScrollView scroll=new ScrollView(context);
         LinearLayout content=vertical();
         content.setBackgroundColor(base);
-        content.setPadding(dp(22),dp(20),dp(22),dp(36));
-        content.addView(label(title,23,ink,true));gap(content,14);
+        content.setPadding(dp(22),0,dp(22),dp(36));
         scroll.addView(content,FILL,WRAP);
-        sheet.setContentView(scroll);sheet.show();
+        panel.addView(scroll,new LinearLayout.LayoutParams(FILL,WRAP,1));
+        sheet.setContentView(panel);sheet.show();
+        sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         return content;
     }
     void detail(String title,String message) {
@@ -351,9 +395,10 @@ final class Dashboard {
             } else if(data!=null) {
                 if(tab==0) home(); else if(tab==1) live(); else channels();
             }
-            if(data!=null && updated>0) {
+            long timestamp=tab==1?liveUpdated:updated;
+            if(data!=null && timestamp>0) {
                 gap(body,14);
-                String time=new SimpleDateFormat("HH:mm",LOCALE).format(new Date(updated));
+                String time=new SimpleDateFormat(tab==1?"HH:mm:ss":"HH:mm",LOCALE).format(new Date(timestamp));
                 body.addView(label("Atualizado às "+time,12,muted,false));
             }
         }
@@ -423,7 +468,9 @@ final class Dashboard {
         for(int i=0;i<channels.length();i++) sum+=channels.optJSONObject(i).optLong("value");
         if(total>0 && sum<=total) {
             ReportChart donut=new ReportChart(this,ReportChart.Kind.CHANNELS,channels,total);
-            donut.setContentDescription(number(total)+" visitas. Distribuição por canal abaixo.");
+            donut.setFocusable(true);
+            donut.setContentDescription("Gráfico de canais, "+periodLabel()+". "+number(total)+
+                " visitas. "+(sum<total?"Distribuição parcial. ":"")+"Valores por canal na lista abaixo.");
             body.addView(donut,FILL,dp(210));
         }
         section("Origem das visitas",null);
@@ -457,8 +504,8 @@ final class Dashboard {
         switch(value) { case "phone":return "Celular";case "desktop":return "Desktop";case "tablet":return "Tablet";default:return "Outro"; }
     }
     void live() {
-        JSONObject live=data.optJSONObject("live");
-        if(live==null || System.currentTimeMillis()-updated>=300000) {
+        JSONObject live=liveData;
+        if(live==null || System.currentTimeMillis()-liveUpdated>=300000) {
             body.addView(button("Atualização pendente",R.drawable.mr_refreshcw,surface,accent,()->request("refresh","")));
             return;
         }
@@ -471,7 +518,7 @@ final class Dashboard {
         JSONArray items=live.optJSONArray("rows");
         final JSONArray rows=items==null?new JSONArray():items;
         ReportChart map=new ReportChart(this,ReportChart.Kind.WORLD,rows,0);
-        map.setContentDescription("Abrir lista de visitas por cidade");
+        map.setContentDescription("Mapa de visitas nos últimos cinco minutos. Abrir lista por cidade.");
         press(map,()->cities(rows));
         body.addView(map,FILL,dp(138));
         body.addView(button("Visitas por cidade",R.drawable.mr_mappin,Color.TRANSPARENT,accent,()->cities(rows)));
@@ -487,6 +534,7 @@ final class Dashboard {
             counter.addView(label(" "+metric(live,key),19,ink,true));
             item.addView(counter);gap(item,4);
             item.addView(label(device(key),13,muted,false));
+            item.setContentDescription("Ver visitas: "+device(key)+", "+(live.isNull(key)?"contagem indisponível":metric(live,key)));
             press(item,()->visits(sheet("Visitas · "+device(key)),rows,key,rows.length()));
             devices.addView(item,weight(1));
         }
@@ -524,11 +572,35 @@ final class Dashboard {
     }
     void more() {
         title("Mais");
+        entry(body,R.drawable.mr_clock,"Atualização ao vivo",seconds+" segundos",null,this::intervals);
+        entry(body,R.drawable.mr_house,"Tela inicial",DESTINATIONS[Math.max(0,Arrays.asList(STARTS).indexOf(start))],null,this::startScreen);
+        entry(body,R.drawable.mr_filetext,"Registro de visitantes","Abrir para o site atual",null,()->request("visits",""));
         entry(body,R.drawable.mr_circleuserround,"Conta e servidor","Gerenciar contas do Matomo",null,()->request("accounts",""));
         entry(body,R.drawable.mr_globe,"Sites",site,null,()->request("sites",""));
         entry(body,R.drawable.mr_layoutgrid,"Widgets","Ao vivo e Last Visits",null,this::widgets);
         entry(body,R.drawable.mr_moon,"Aparência",dark?"Escura":"Clara",null,this::appearance);
         entry(body,R.drawable.mr_chartcolumn,"Relatórios detalhados",null,null,()->request("legacy",""));
+    }
+    void intervals() {
+        LinearLayout list=sheet("Atualização ao vivo");
+        list.addView(label("Intervalo após cada resposta enquanto a tela Ao vivo estiver aberta.",15,muted,false));
+        for(int value:INTERVALS) {
+            entry(list,0,value+" segundos",null,seconds==value?"✓":null,()->{
+                request("seconds",String.valueOf(value));
+                sheet.dismiss();
+            });
+        }
+    }
+    void startScreen() {
+        LinearLayout list=sheet("Tela inicial");
+        list.addView(label("Ao abrir o painel após a seleção do site",15,muted,false));
+        for(int i=0;i<STARTS.length;i++) {
+            String value=STARTS[i];
+            entry(list,0,DESTINATIONS[i],null,start.equals(value)?"✓":null,()->{
+                request("start",value);
+                sheet.dismiss();
+            });
+        }
     }
     void widgets() {
         LinearLayout list=sheet("Widgets");

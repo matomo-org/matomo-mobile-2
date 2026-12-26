@@ -2,6 +2,7 @@ package org.piwik.mobile2.dashboard;
 
 import android.graphics.*;
 import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 import org.json.*;
 import org.piwik.mobile2.R;
@@ -44,16 +45,38 @@ final class ReportChart extends View {
                 day.add(Calendar.DATE,-1);
             }
             setFocusable(true);
-            setContentDescription("Visitantes únicos por dia. Toque para consultar um valor.");
+            setContentDescription("Gráfico de visitantes únicos por dia, "+dates.length+" dias. De "+
+                dates[0]+" a "+dates[dates.length-1]+". Ative para consultar os valores.");
             setOnClickListener(v->select((point+1)%values.length()));
         }
     }
     private void select(int i) {
         point=Math.max(0,Math.min(values.length()-1,i));
-        String description=dates[point]+" · "+Dashboard.number(values.optLong(point))+" visitantes únicos";
+        String description="Dia "+(point+1)+" de "+dates.length+", "+dates[point]+" · "+
+            Dashboard.number(values.optLong(point))+" visitantes únicos";
         setContentDescription(description);
         announceForAccessibility(description);
         invalidate();
+    }
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if(kind!=Kind.SERIES) return;
+        info.setScrollable(true);
+        if(point>0) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,"Dia anterior"));
+        if(point<dates.length-1) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,"Próximo dia"));
+    }
+    @Override public boolean performAccessibilityAction(int action,android.os.Bundle args) {
+        if(kind==Kind.SERIES) {
+            if(action==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD && point<dates.length-1) {
+                select(point+1);return true;
+            }
+            if(action==AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD && point>0) {
+                select(point-1);return true;
+            }
+        }
+        return super.performAccessibilityAction(action,args);
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(kind!=Kind.SERIES) return super.onTouchEvent(event);

@@ -66,6 +66,37 @@ manual check.
 5. Background the app, wait for stale data and resume. Remove the test account
    and verify cached reports disappear. Never use personal data in screenshots.
 
+## Dashboard preferences and accessibility
+
+Open **Mais** (More) and choose **Atualização ao vivo** to set the delay to
+5, 10, 15, 30, 45, 60, 90 or 120 seconds. The dashboard default is 60 seconds.
+The delay starts when a request completes. Only the focused Live tab polls.
+Each automatic request uses `mobileReports.fetchLive` for the five-minute
+counters and recent visits. Historical totals and their timestamps stay
+unchanged. Opening a sheet suspends polling. Backgrounding the app cancels
+the outstanding request. Returning to an overdue Live tab schedules one
+refresh without replaying missed intervals. Widget refresh is independent.
+
+**Tela inicial** chooses the initial destination after site selection on this
+device. Options are overview (default), Live, channel reports and the classic
+visitor log. The log requires the current account and site to match the active
+session. It uses the classic report date and segment. Back returns to overview
+without reopening the log. **Mais** also offers direct access to the log.
+Preferences contain no account credentials or report data.
+
+For manual regression testing on an authorized test instance:
+
+1. Choose each start screen and reopen the app. Check that visitor log startup
+   skips the dashboard request. Verify Back and the separate log shortcut.
+2. Choose five seconds and use request counts on a test server to check for
+   overlapping requests under slow responses. Open a sheet, switch tabs,
+   background and resume twice. Check that polling stops and resumes once.
+   Avoid recording request bodies or authentication details.
+3. With TalkBack, check tab labels, selected options, chart dates and values.
+   Move between days with the accessibility scroll actions or arrow keys.
+   Verify the channel summary against the list. Increase the font size and
+   close a scrolled sheet using the persistent **Fechar** button and Back.
+
 ## Data flow and limitations
 
 Alloy owns the session. The dashboard receives display data through a
