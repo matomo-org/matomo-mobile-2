@@ -72,7 +72,13 @@
 
 "#index[platform=ios]": {
     fullscreen: false,
-}
+    barColor: "#FFFFFF",
+    navTintColor: "#006F73",
+    titleAttributes: { color: "#0E1328" },
+    statusBarStyle: Ti.UI.iOS.StatusBar.DEFAULT
+},
+
+"#searchBar[platform=ios]": { barColor: "#F3F6FA", tintColor: "#006F73" },
 
 "#loadingLabel": {
     text: L('General_LoadingData')
@@ -111,7 +117,8 @@
 }
 
 ".websiteNameLabel[platform=ios]": {
-    left: 15
+    left: 20, top: 16, bottom: 16, color: "#0E1328",
+    font: { fontSize: 17, fontWeight: "semibold" }
 }
 
 
@@ -157,4 +164,3 @@
     height: 1,
     backgroundColor: "#cccccc"
 },
-

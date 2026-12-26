@@ -1,11 +1,11 @@
 "#loginbutton": {
-    backgroundColor: "#01b4b8",
-    borderWidth: 1,
-    borderRadius: 3,
-    borderColor: "#01b4b8",
+    backgroundColor: "#006F73",
+    borderWidth: 0,
+    borderRadius: 25,
+    borderColor: "#006F73",
     width: Ti.UI.FILL,
-    height: 40,
-    top: 10,
+    height: 50,
+    top: 16,
     color: '#ffffff',
     font: { 
         fontSize: 18,
@@ -29,22 +29,22 @@
     height: Ti.UI.SIZE,
     borderStyle: Ti.UI.INPUT_BORDERSTYLE_BEZEL,
     backgroundColor: '#fff',
-    borderRadius: 5,
+    borderRadius: 18,
     borderColor: '#E6E6E6',
-    borderWidth: 2
+    borderWidth: 1
 }
 
 ".line": {
     width: Ti.UI.FILL,
-    height: 2,
+    height: 1,
     backgroundColor: '#E6E6E6'
 }
 
 ".textfield": {
     top: 2,
-    height: 40,
-    left: 10, 
-    right: 10,
+    height: 50,
+    left: 16,
+    right: 16,
     color: "#212121",
     autocapitalization: Ti.UI.TEXT_AUTOCAPITALIZATION_NONE,
     borderStyle: Ti.UI.INPUT_BORDERSTYLE_NONE,
@@ -75,9 +75,9 @@
 },
 
 "#anonymousLoginNotice": {
-    top: 10,
+    top: 16,
     font: { 
-        fontSize: 12
+        fontSize: 14
     },
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,
     text: L('Mobile_HowtoLoginAnonymous'),
@@ -87,6 +87,7 @@
 },
 
 "#appSpecificToken": {
+    passwordMask: true,
     hintText: L('UsersManager_TokenAuth'),
     visible: false,
     keyboardType: Ti.UI.KEYBOARD_DEFAULT,
@@ -98,9 +99,9 @@
 },
 
 "#appSpecificLoginNotice": {
-    top: 10,
+    top: 16,
     font: {
-        fontSize: 12
+        fontSize: 14
     },
     width: Ti.UI.FILL,
     text: L('Mobile_LoginUsingTokenAuth'),
@@ -111,9 +112,9 @@
 },
 
 "#usernameLoginNotice": {
-    top: 10,
+    top: 16,
     font: {
-        fontSize: 12
+        fontSize: 14
     },
     visible: false,
     width: Ti.UI.FILL,
@@ -126,9 +127,9 @@
 
 
 "#anonymousLoginNotice": {
-    top: 10,
+    top: 16,
     font: {
-        fontSize: 12
+        fontSize: 14
     },
     width: Ti.UI.FILL,
     textAlign: Ti.UI.TEXT_ALIGNMENT_CENTER,

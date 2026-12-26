@@ -1,46 +1,8 @@
-"#index[platform=ios]": {
-    navBarHidden: false
-},
-"#index[formFactor=tablet]": {
-    hidesBackButton: true
-}
-
-
-"#content": {
-    backgroundColor: "#ffffff",
-    top: 0
-},
-
-"#mainView": {
-    layout: 'vertical',
-    height: Ti.UI.FILL,
-    top: 0
-},
-
-"#headerView": {
-    width: Ti.UI.FILL,
-    top: 0,
-    height: 180
-},
-
-
-"#logoImage": {
-    image: "logo-png-page.png",
-    width: 295,
-    height: 48,
-    zIndex: 1
-},
-
-
-
-"#loginform": {
-    left: 20,
-    right: 20,
-    height: Ti.UI.SIZE
-},
-
-
-".footerSpacer": {
-    height: 40,
-},
-
+"#index[platform=ios]": { navBarHidden: true, hidesBackButton: true },
+"#content": { top: 0, contentWidth: 'auto', contentHeight: 'auto', showVerticalScrollIndicator: false },
+"#mainView": { layout: 'vertical', height: Ti.UI.SIZE, top: 0, width: Ti.UI.FILL },
+"#headerView": { width: Ti.UI.FILL, height: Ti.UI.SIZE, layout: 'vertical', top: 56, bottom: 24 },
+"#logoImage": { image: "logo-png-page.png", left: 24, width: 160, height: 26, bottom: 36 },
+"#heading": { left: 24, right: 24, font: { textStyle: Ti.UI.TEXT_STYLE_TITLE1, fontWeight: 'bold' } },
+"#loginform": { left: 24, right: 24, height: Ti.UI.SIZE },
+".footerSpacer": { height: 72 }

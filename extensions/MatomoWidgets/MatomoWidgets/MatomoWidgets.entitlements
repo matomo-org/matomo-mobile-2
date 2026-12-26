@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>com.apple.security.application-groups</key>
+<array><string>group.org.piwik.mobile2.widgets</string></array>
+</dict></plist>

@@ -131,3 +131,26 @@ function doLogin()
         login();
     }
 }
+
+// Keep the existing login, token and second-factor callbacks.
+function applyLoginTheme() {
+    var dark = Ti.UI.userInterfaceStyle === Ti.UI.USER_INTERFACE_STYLE_DARK;
+    var ink = dark ? '#FFFFFF' : '#0E1328';
+    var accent = dark ? '#60E0DD' : '#006F73';
+    $.textFieldContainer.backgroundColor = dark ? '#192540' : '#F3F6FA';
+    $.textFieldContainer.borderColor = dark ? '#34445E' : '#DEE5EE';
+    [$.url, $.username, $.password, $.appSpecificToken].forEach(function (field) {
+        field.color = ink;
+        field.hintTextColor = dark ? '#C4CDDE' : '#55627A';
+    });
+    $.appSpecificLoginNotice.color = $.usernameLoginNotice.color = accent;
+    $.anonymousLoginNotice.color = dark ? '#C4CDDE' : '#55627A';
+    if (parseInt(Ti.Platform.version, 10) >= 26) {
+        $.loginbutton.backgroundColor = 'transparent';
+        $.loginbutton.configuration = {style: 'prominentGlass', title: $.loginbutton.title,
+            backgroundColor: '#006F73', color: '#FFFFFF'};
+    }
+}
+applyLoginTheme();
+Ti.UI.addEventListener('userinterfacestyle', applyLoginTheme);
+exports.cleanupTheme = function () { Ti.UI.removeEventListener('userinterfacestyle', applyLoginTheme); };

@@ -31,6 +31,8 @@ See https://matomo.org/blog/category/piwik-mobile-changelog/
 
 ## How to build
 
+For the iPhone dashboard, WidgetKit extension, signing requirements and offline tests, see the [iOS build and test guide](docs/ios-dashboard.md).
+
 If you don't have Titanium SDK installed on your system have a look at [From zero to app - Install Titanium Mobile](https://fromzerotoapp.com/how-to-install-appcelerator-titanium/). See [Titanium CLI docs](https://titaniumsdk.com/guide/Titanium_SDK/Titanium_SDK_Guide/Titanium_Command-Line_Interface_Reference/) for the CLI commands.
 
 ### Quick Titanium setup:

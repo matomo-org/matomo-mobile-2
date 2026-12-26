@@ -88,6 +88,10 @@ function showEntryScreen(account)
 function openStatistics(siteModel, accountModel)
 {
     require('session').setWebsite(siteModel, accountModel);
+    if (OS_IOS && Alloy.isHandheld && parseInt(Ti.Platform.version, 10) >= 17) {
+        require("iosDashboard").open(Alloy);
+        return;
+    }
 
     if (Alloy.isTablet) {
         Alloy.createController('report_chooser').open();

@@ -15,6 +15,17 @@
     <property name="run-on-main-thread" type="bool">true</property>
     <property name="ti.deploytype">production</property>
     <ios>
+        <entitlements>
+            <dict>
+                <key>com.apple.security.application-groups</key>
+                <array><string>group.org.piwik.mobile2.widgets</string></array>
+            </dict>
+        </entitlements>
+        <extensions>
+            <extension projectPath="extensions/MatomoWidgets/MatomoWidgets.xcodeproj">
+                <target name="MatomoWidgets"/>
+            </extension>
+        </extensions>
         <enable-launch-screen-storyboard>true</enable-launch-screen-storyboard>
         <use-app-thinning>true</use-app-thinning>
         <plist>
