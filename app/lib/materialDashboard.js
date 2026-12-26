@@ -145,11 +145,7 @@ exports.open = function (site, account, legacy) {
     function openReport(action, value) {
         if (!sameSession()) return catalogError();
         var model = models[value];
-        if (action === 'liveVisitors') {
-            hide();
-            Alloy.createController('live_visitors').open();
-            return;
-        }
+
         if (!/^(0|[1-9][0-9]*)$/.test(value) || !model) return;
         var category = model.get('category');
         if (action === 'category' && !category) return;
@@ -170,6 +166,7 @@ exports.open = function (site, account, legacy) {
         if (!visible) return;
         visible = false;
         if (!filtering) disposeDetail();
+        if (visitor && !visitor.filtering) disposeVisitor();
         models = [];
         cancel();
         send('close',{key:token});
@@ -178,7 +175,7 @@ exports.open = function (site, account, legacy) {
         return active === current && accounts.get(account.get('id')) && account.get('active') !== false;
     }
     function canPoll() {
-        return visible && ready && focused && !paused && tab === 1 && loaded && valid();
+        return !visitor && visible && ready && focused && !paused && tab === 1 && loaded && valid();
     }
     function schedule() {
         clearTimeout(timer);
@@ -189,7 +186,7 @@ exports.open = function (site, account, legacy) {
         }, Math.max(0, preferences.getSeconds() * 1000 - elapsed));
     }
     function fetch(liveOnly) {
-        if (!visible || paused || busy || !valid()) return;
+        if (visitor || !visible || paused || busy || !valid()) return;
         clearTimeout(timer);
         busy = true;
         var version = ++seq;
@@ -214,6 +211,7 @@ exports.open = function (site, account, legacy) {
     }
     function pause() {
         paused = true;
+        suspendVisitor();
         clearTimeout(readyTimer);
         if (visible) cancel();
     }
@@ -221,16 +219,84 @@ exports.open = function (site, account, legacy) {
         if (!paused) return;
         paused = false;
         if (!visible || !valid()) return;
+        if (ready && restoreVisitor()) return;
         restoreDetail();
         if (!ready) fallback.show();
         else if (!loaded) fetch();
         else schedule();
     }
-    function visits() {
-        if (!valid() || paused || session.getAccount() !== account || session.getWebsite() !== site) return false;
+    var visitor;
+    function disposeVisitor() {
+        var previous = visitor;
+        visitor = null;
+        if (!previous) return;
+        session.off('accountChanged',visitorIdentity);
+        session.off('websiteChanged',visitorIdentity);
+        previous.api.dispose();
+    }
+    function visitorIdentity() {
+        if (!visitor || (valid() && session.getAccount() === account && session.getWebsite() === site)) return;
         hide();
-        Alloy.createController('visitor_log').open();
+        disposeVisitor();
+        if (active === current) current.close();
+    }
+    function suspendVisitor() {
+        if (!visitor || visitor.suspended) return;
+        visitor.suspended = true;
+        visitor.api.pause();
+    }
+    function openVisitor(mode) {
+        if (!sameSession() || visitor || provider) return;
+        cancelReport();
+        var owner = visitor = {mode:mode, suspended:false, filtering:false};
+        session.on('accountChanged',visitorIdentity);
+        session.on('websiteChanged',visitorIdentity);
+        owner.api = require('nativeVisits').create(session,function (state) {
+            if (visitor !== owner) return;
+            visitorIdentity();
+            if (visitor !== owner) return;
+            if (state === null) {
+                disposeVisitor();
+                if (visible) send('visitorState',{key:token,visits:null});
+                if (sameSession()) {
+                    if (loaded) schedule();
+                    else fetch();
+                }
+            } else if (sameSession() && !owner.suspended && ready) {
+                send('visitorState',{key:token,visits:state});
+            }
+        });
+        owner.api.open(mode);
+    }
+    function restoreVisitor() {
+        if (paused) return false;
+        if (first) {
+            first = false;
+            if (start === 'visits') openVisitor('log');
+        }
+        if (!visitor) return false;
+        visitorIdentity();
+        if (!visitor) return true;
+        if (visitor.suspended) {
+            visitor.filtering = visitor.suspended = false;
+            visitor.api.resume();
+        }
         return true;
+    }
+    function visitAction(name,value) {
+        if (!visitor || visitor.suspended || !sameSession()) return;
+        if (name === 'visitAdvanced') {
+            var controller = visitor.mode === 'live' ? 'live_visitors' : 'visitor_log';
+            hide();
+            Alloy.createController(controller).open();
+        } else if (name === 'visitDate' || name === 'visitSegment') {
+            visitor.filtering = true;
+            suspendVisitor();
+            hide();
+            if (!require('reportFilters').open(session,name === 'visitDate' ? 'detailDate' : 'detailSegment')) show();
+        } else {
+            visitor.api.action(name,value || '');
+        }
     }
     function settings() {
         return {key:token,seconds:preferences.getSeconds(),start:preferences.getStart()};
@@ -238,12 +304,10 @@ exports.open = function (site, account, legacy) {
     function show() {
         if (active !== current || visible) return;
         if (!valid()) { current.close(); return; }
+        if (visitor && (session.getAccount() !== account || session.getWebsite() !== site)) { visitorIdentity(); return; }
         if (selection && (session.getAccount() !== account || session.getWebsite() !== selection.site)) disposeDetail();
         if (session.getAccount() === account && session.getWebsite()) site = session.getWebsite();
-        if (first) {
-            first = false;
-            if (start === 'visits' && visits()) return;
-        }
+
         ready = focused = loaded = false;
         visible = true;
         fallback.hide();
@@ -251,6 +315,10 @@ exports.open = function (site, account, legacy) {
         if (!paused) readyTimer = setTimeout(function () { if (visible) fallback.show(); },3000);
         var state = settings();
         state.detail = null;
+        // A chooser can change the filter while the provider is suspended.
+        // Never replay the previous page before resume publishes fresh state.
+        state.visits = visitor ? {mode:visitor.mode,busy:true,error:false,period:'',segment:'',
+            canOlder:false,canNewer:false,counters:[],rows:[],selected:null} : null;
         state.site = site.getName();
         state.period = selected;
         state.tab = tab;
@@ -311,6 +379,7 @@ exports.open = function (site, account, legacy) {
             ready = true;
             clearTimeout(readyTimer);
             fallback.hide();
+            if (restoreVisitor()) break;
             restoreDetail();
             fetch();
             break;
@@ -337,9 +406,18 @@ exports.open = function (site, account, legacy) {
         case 'detailMore': detailAction(e.action,e.value); break;
         case 'catalog': catalog(); break;
         case 'category':
-        case 'report':
-        case 'liveVisitors': openReport(e.action,e.value); break;
-        case 'visits': visits(); break;
+        case 'report': if (!visitor) openReport(e.action,e.value); break;
+        case 'liveVisitors': openVisitor('live'); break;
+        case 'visits': openVisitor('log'); break;
+        case 'visitDate':
+        case 'visitSegment':
+        case 'visitAdvanced':
+        case 'visitClose':
+        case 'visitBack':
+        case 'visitRefresh':
+        case 'visitOlder':
+        case 'visitNewer':
+        case 'visitSelect': visitAction(e.action,e.value); break;
         case 'refresh': fetch(); break;
         case 'period':
             if (periods.indexOf(e.value) >= 0 && selected !== e.value) {
@@ -378,6 +456,7 @@ exports.open = function (site, account, legacy) {
     function dispose() {
         hide();
         disposeDetail();
+        disposeVisitor();
         Ti.App.removeEventListener('matomoReports',route);
         Ti.App.removeEventListener('pause',pause);
         Ti.App.removeEventListener('resume',resume);

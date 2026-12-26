@@ -59,6 +59,7 @@ final class Dashboard {
         key=state.optString("key");
         site=state.optString("site");
         report=state.optJSONObject("detail");
+        visitorState=state.optJSONObject("visits");
         readSettings(state);
         period=state.optString("period","last7");
         tab=Math.max(0,Math.min(3,state.optInt("tab")));
@@ -72,6 +73,7 @@ final class Dashboard {
     LinearLayout catalogPanel;
     void receive(String action,JSONObject payload) {
         if("close".equals(action)) { dismiss(); return; }
+        if("visitorState".equals(action)) { receiveVisitors(payload.optJSONObject("visits")); return; }
         if("detail".equals(action)) {
             if(popup!=null) popup.dismiss();
             JSONObject next=payload.optJSONObject("detail");
@@ -121,7 +123,7 @@ final class Dashboard {
         graphCache.evictAll();
         if(popup!=null) popup.dismiss();
         if(window!=null) window.dismiss();
-        report=data=liveData=null;
+        visitorState=report=data=liveData=null;
     }
     void show() {
         setup();
@@ -222,7 +224,8 @@ final class Dashboard {
         w.getInsetsController().setSystemBarsAppearance(dark?0:flags,flags);
         window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{
-                if(report!=null) reportBack();
+                if(visitorState!=null) visitorBack();
+                else if(report!=null) reportBack();
                 else if(tab!=0) nav.setSelectedItemId(100);
                 else request("back","");
             });
@@ -396,9 +399,11 @@ final class Dashboard {
     void draw(boolean reset) {
         int scroll=reset?0:scroller.getScrollY();
         body.removeAllViews();
-        top.setVisibility(report==null?View.VISIBLE:View.GONE);
-        nav.setVisibility(report==null?View.VISIBLE:View.GONE);
-        if(report!=null) renderReport();
+        top.setVisibility(report==null && visitorState==null?View.VISIBLE:View.GONE);
+        nav.setVisibility(report==null && visitorState==null?View.VISIBLE:View.GONE);
+        visitorHeader=visitorRows=visitorPager=null;
+        if(visitorState!=null) renderVisitors();
+        else if(report!=null) renderReport();
         else if(tab==3) more();
         else {
             if(tab==1) {
@@ -406,6 +411,7 @@ final class Dashboard {
                 heading.addView(label("Ao vivo",29,ink,true),weight(1));
                 heading.addView(label("Últimos 5 min",13,positive,true));
                 body.addView(heading,FILL,WRAP);
+                entry(body,R.drawable.mr_radio,"Visitantes em tempo real",null,null,()->request("liveVisitors",""));
             } else {
                 title(tab==0?"Visão geral":"Relatórios");
                 if(tab==2) {
@@ -495,6 +501,167 @@ final class Dashboard {
                 detail(name,periodLabel()+" · "+value+" visualizações"));
         }
     }
+    JSONObject visitorState;
+    LinearLayout visitorHeader,visitorRows,visitorPager;
+    String visitorQuery="";
+    int visitorScroll;
+    boolean visitorSelected() {
+        return visitorState!=null && visitorState.optJSONObject("selected")!=null;
+    }
+    void visitorBack() {
+        request(visitorSelected()?"visitBack":"visitClose","");
+    }
+    void receiveVisitors(JSONObject next) {
+        if(popup!=null) popup.dismiss();
+        boolean selected=visitorSelected();
+        boolean reset=visitorState==null || next==null ||
+            !visitorState.optString("mode").equals(next.optString("mode"));
+        if(reset) {
+            visitorQuery="";
+            visitorScroll=0;
+        } else if(!selected && next.optJSONObject("selected")!=null) visitorScroll=scroller.getScrollY();
+        visitorState=next;
+        if(reset || selected!=visitorSelected()) {
+            draw(true);
+            if(!reset && selected) scroller.post(()->scroller.scrollTo(0,visitorScroll));
+        } else updateVisitors();
+    }
+    void renderVisitors() {
+        LinearLayout actions=horizontal();
+        actions.addView(button("Voltar",0,surface,accent,this::visitorBack));
+        actions.addView(new Space(context),weight(1));
+        actions.addView(button("Fechar",0,surface,ink,()->request("visitClose","")));
+        body.addView(actions,FILL,WRAP);
+        visitorHeader=vertical();
+        body.addView(visitorHeader,FILL,WRAP);
+        if(!visitorSelected()) {
+            EditText search=new EditText(context);
+            search.setSingleLine(true);
+            search.setHint("Buscar visitantes nesta página");
+            search.setTextColor(ink);
+            search.setHintTextColor(muted);
+            search.setMinimumHeight(dp(48));
+            search.setText(visitorQuery);
+            search.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+                public void onTextChanged(CharSequence s,int start,int before,int count) {}
+                public void afterTextChanged(Editable s) {
+                    visitorQuery=s.toString();
+                    if(visitorState!=null && !visitorSelected()) filterVisitors();
+                }
+            });
+            body.addView(search,FILL,WRAP);
+        }
+        visitorRows=vertical();
+        visitorPager=horizontal();
+        body.addView(visitorRows,FILL,WRAP);
+        body.addView(visitorPager,FILL,WRAP);
+        updateVisitors();
+    }
+    void updateVisitors() {
+        boolean busy=visitorState.optBoolean("busy"), error=visitorState.optBoolean("error");
+        boolean live="live".equals(visitorState.optString("mode"));
+        JSONObject selected=visitorState.optJSONObject("selected");
+        visitorHeader.removeAllViews();
+        visitorPager.removeAllViews();
+        visitorRows.removeAllViews();
+        String name=live?"Visitantes em tempo real":"Registro de visitantes";
+        TextView heading=label(selected==null?name:selected.optString("title"),25,ink,true);
+        heading.setAccessibilityHeading(true);
+        visitorHeader.addView(heading);
+        String period=visitorState.optString("period"), segment=visitorState.optString("segment");
+        if(!period.isEmpty()) visitorHeader.addView(label(period,15,muted,false));
+        if(!segment.isEmpty()) visitorHeader.addView(label("Segmento: "+segment,14,muted,false));
+        if(selected==null) {
+            LinearLayout filters=horizontal();
+            filters.addView(button("Data",R.drawable.mr_calendardays,surface,accent,
+                ()->launchController("visitDate")),weight(1));
+            filters.addView(button("Segmento",0,surface,accent,
+                ()->launchController("visitSegment")),weight(1));
+            visitorHeader.addView(filters,FILL,WRAP);
+        }
+        LinearLayout tools=horizontal();
+        if(!busy) tools.addView(button(error?"Tentar novamente":"Atualizar",R.drawable.mr_refreshcw,
+            surface,accent,()->request("visitRefresh","")),weight(2));
+        tools.addView(button("Avançado",0,surface,ink,()->launchController("visitAdvanced")));
+        for(int i=0;i<tools.getChildCount();i++) ((MaterialButton)tools.getChildAt(i)).setSingleLine(false);
+        visitorHeader.addView(tools,FILL,WRAP);
+        if(busy || error) {
+            TextView status=label(busy?"Atualizando visitas…":"Não foi possível carregar as visitas.",14,muted,true);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            visitorHeader.addView(status);
+        }
+        if(selected!=null) {
+            visitorItems(selected.optJSONArray("fields"),false);
+            TextView timeline=label("Linha do tempo",19,ink,true);
+            timeline.setAccessibilityHeading(true);
+            visitorRows.addView(timeline);
+            JSONArray events=selected.optJSONArray("actions");
+            visitorItems(events,true);
+            if(events.length()==0 && !busy && !error)
+                visitorRows.addView(label("Nenhuma ação registrada.",15,muted,false));
+            return;
+        }
+        JSONArray counters=visitorState.optJSONArray("counters");
+        for(int i=0;i<counters.length();i++) {
+            JSONObject counter=counters.optJSONObject(i);
+            LinearLayout row=vertical();
+            row.setPadding(0,dp(6),0,dp(6));
+            row.addView(label(counter.optString("title"),14,muted,false));
+            row.addView(label(counter.optString("value"),16,accent,true));
+            row.setScreenReaderFocusable(true);
+            visitorHeader.addView(row,FILL,WRAP);
+        }
+        filterVisitors();
+        if(!busy) {
+            if(visitorState.optBoolean("canNewer")) visitorPager.addView(button("Mais recentes",0,surface,
+                accent,()->visitorPage("visitNewer")),weight(1));
+            if(visitorState.optBoolean("canOlder")) visitorPager.addView(button("Mais antigas",0,surface,
+                accent,()->visitorPage("visitOlder")),weight(1));
+        }
+    }
+    void visitorPage(String action) {
+        scroller.scrollTo(0,0);
+        request(action,"");
+    }
+    void visitorItems(JSONArray items,boolean timeline) {
+        for(int i=0;i<items.length();i++) {
+            JSONObject item=items.optJSONObject(i);
+            LinearLayout row=horizontal();
+            row.setPadding(0,dp(10),0,dp(10));
+            if(timeline) {
+                row.setGravity(Gravity.TOP);
+                row.addView(icon(R.drawable.mr_clock,accent,18),dp(24),dp(24));
+            }
+            LinearLayout text=vertical();
+            text.addView(label(item.optString("title"),15,ink,true));
+            String value=item.optString("value");
+            if(!value.isEmpty()) text.addView(label(value,14,muted,false));
+            row.addView(text,weight(1));
+            row.setScreenReaderFocusable(true);
+            visitorRows.addView(row,FILL,WRAP);
+            divide(visitorRows);
+        }
+    }
+    void filterVisitors() {
+        visitorRows.removeAllViews();
+        String term=visitorQuery.trim().toLowerCase(LOCALE);
+        JSONArray rows=visitorState.optJSONArray("rows");
+        boolean busy=visitorState.optBoolean("busy");
+        for(int i=0;i<rows.length();i++) {
+            JSONObject row=rows.optJSONObject(i);
+            String id=row.optString("id"), name=row.optString("title");
+            String note=row.optString("subtitle"), time=row.optString("time");
+            if(!(name+" "+note+" "+time).toLowerCase(LOCALE).contains(term)) continue;
+            Runnable select=busy || id.isEmpty()?null:()->request("visitSelect",id);
+            String description=note.isEmpty()?time:time.isEmpty()?note:time+" · "+note;
+            entry(visitorRows,0,name,description,null,select);
+        }
+        if(visitorRows.getChildCount()==0 && !busy && !visitorState.optBoolean("error"))
+            visitorRows.addView(label(term.isEmpty()?"Nenhuma visita neste período.":"Nenhum resultado nesta página.",
+                15,muted,false));
+    }
+
     void reportBack() {
         query="";
         request(report.optBoolean("canBack")?"detailBack":"detailClose","");
@@ -1021,7 +1188,7 @@ final class Dashboard {
         boolean partial=live.isNull("phone");
         body.addView(label(partial?"Amostra parcial · totais por dispositivo indisponíveis":
             "Visitas por dispositivo"+(live.optInt("other")>0?" · Outros: "+live.optInt("other"):""),12,muted,false));
-        section("Últimas visitas",()->visits(contentDialog("Últimas visitas"),rows,null,rows.length()));
+        section("Últimas visitas",()->request("liveVisitors",""));
         visits(body,rows,null,3);
     }
     void cities(JSONArray rows) {

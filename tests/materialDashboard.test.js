@@ -5,7 +5,7 @@ const fs = require('node:fs');
 
 function dashboard(start = 'home', seconds = 60, matchingSession = true, siteList = null) {
     const events = {}, sent = [], requests = [];
-    let time = 0, handle = 0, visits = 0;
+    let time = 0, handle = 0;
     const timers = new Map();
     const account = {get: k => k === 'id' ? 1 : true};
     const site = n => ({getName: () => 'Site ' + n, getSiteId: () => n});
@@ -24,8 +24,29 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true, siteLis
         collections.push(collection);
         return collection;
     }
-    const providers = [], filters = [];
+    const providers = [], filters = [], visitors = [];
     const modules = {
+        nativeVisits: {create(owner,publish) {
+            assert.equal(owner,modules.session);
+            const instance = {
+                publish, actions:[], pauses:0, resumes:0,
+                open(mode) {
+                    this.state={mode,busy:false,error:false,period:'Today',segment:'',canOlder:true,
+                        canNewer:false,counters:[],rows:[{id:'1',title:'Demo',subtitle:'Page',time:'12:00'}],
+                        selected:null};
+                    publish(this.state);
+                },
+                action(name,value) {
+                    this.actions.push([name,value]);
+                    if(name==='visitClose') publish(null);
+                },
+                pause() { this.pauses++; },
+                resume() { this.resumes++; publish(this.state); },
+                dispose() { this.disposed=true; publish(null); }
+            };
+            visitors.push(instance);
+            return instance;
+        }},
         nativeReports: {create(owner,publish) {
             assert.equal(owner,modules.session);
             const instance = {
@@ -57,10 +78,11 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true, siteLis
             setSeconds(value) { seconds = value; return true; }
         },
         session: {getWebsite: () => selected, getAccount: () => matchingSession ? account : null,
-            resetSegment() {}, setWebsite: s => selected = s},
+            on(key,fn) { events[key]=fn; }, off(key) { delete events[key]; },
+            resetSegment() {}, setWebsite(s) { selected=s; events.websiteChanged?.(); }},
         layout: {open() {}, close: () => events.close()},
         alloy: {Collections: {appAccounts: accounts}, createController: (name,args) => ({
-            open() { opened.push({name,args}); if (name==='visitor_log') visits++; events.blur(); }
+            open() { opened.push({name,args}); events.blur(); }
         }), createCollection: name => name==='piwikReports' ? metadata() : ({
             fetchWebsites: (_, callbacks) => {
                 const models = siteList ? siteList() : [site(2)];
@@ -92,7 +114,7 @@ function dashboard(start = 'home', seconds = 60, matchingSession = true, siteLis
     api.open(selected, account, () => legacy = true);
     const key = () => sent.at(-1).payload.key;
     const route = (action,value,tab) => events.matomoReports({key:key(),action,value,tab});
-    return {session:modules.session, providers, filters, collections, opened, events, sent, requests, key, route, account, visits: () => visits, site: () => selected,
+    return {session:modules.session, providers, filters, collections, opened, events, sent, requests, key, route, account, visitors, site: () => selected,
         legacy: () => legacy, delays: () => [...timers.values()].map(t=>t.delay),
         elapse(ms) { time += ms; },
         tick() {
@@ -183,18 +205,31 @@ test('only the focused live tab polls, once per completed request', () => {
 
 test('visitor log opens once for the selected session without fetching a dashboard', () => {
     const d = dashboard('visits');
-    assert.equal(d.visits(),1);
-    assert.equal(d.sent.length,0);
-    assert.equal(d.requests.length,0);
-    d.events.focus();
-    assert.equal(d.visits(),1);
-    assert.equal(d.sent[0].payload.tab,0);
+    assert.equal(d.sent[0].payload.visits,null);
     d.route('ready');
+    d.route('ready');
+    assert.equal(d.visitors.length,1);
+    const p=d.visitors[0];
+    assert.equal(p.state.mode,'log');
+    assert.equal(d.sent.at(-1).action,'example.app.reports.visitorState');
+    assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),visits:p.state});
+    assert.equal(d.requests.length,0);
+    assert.equal(d.opened.length,0);
+    d.route('visitClose');
+    assert.ok(p.disposed);
+    assert.equal(d.sent.at(-2).payload.visits,null);
+    assert.equal(d.requests.length,1);
     d.route('visits');
-    assert.equal(d.visits(),2);
+    assert.equal(d.visitors.length,2);
     assert.ok(d.requests[0].cancelled);
+    d.route('visitAdvanced');
+    assert.equal(d.opened[0].name,'visitor_log');
+    d.events.focus();
+    d.route('ready');
+    assert.equal(d.visitors.length,2);
     const other = dashboard('visits',60,false);
-    assert.equal(other.visits(),0);
+    other.route('ready');
+    assert.equal(other.visitors.length,0);
     assert.equal(other.sent[0].payload.tab,0);
     assert.equal(dashboard('reports').sent[0].payload.tab,2);
 });
@@ -222,6 +257,11 @@ test('catalog sends labels only and routes original models and categories', () =
                 title:action==='category'?'Dashboard':'Custom',busy:true,error:false,canBack:false,sections:[]}});
             d.route('detailAdvanced');
             assert.ok(d.providers[0].disposed);
+        } else {
+            assert.equal(d.visitors[0].state.mode,'live');
+            assert.equal(d.opened.length,0);
+            d.route('visitAdvanced');
+            assert.ok(d.visitors[0].disposed);
         }
         assert.equal(d.opened.length,1);
         assert.equal(d.opened[0].name,name);
@@ -385,4 +425,95 @@ test('Android graph viewer uses secure native controls and honors optional chart
         assert.ok(graph.includes(feature),feature);
     assert.ok(java.includes('section.optBoolean("chartsEnabled",true) && max>0'));
     assert.doesNotMatch(graph,/Log[.]|System[.]out|WebView/);
+});
+
+test('native live visitors own polling until close and route timeline and page actions',()=>{
+    const d=dashboard('live',5);
+    d.route('ready');
+    d.route('focus','yes');
+    d.requests[0].callback(null,{live:{}});
+    assert.deepEqual(d.delays(),[5000]);
+    d.route('liveVisitors');
+    const p=d.visitors[0];
+    d.route('refresh');
+    d.route('focus','yes');
+    assert.deepEqual(d.delays(),[]);
+    assert.equal(d.requests.length,1);
+    const actions=[['visitSelect','1'],['visitBack',''],['visitOlder',''],['visitNewer',''],['visitRefresh','']];
+    actions.forEach(([name,value])=>d.route(name,value));
+    assert.deepEqual(p.actions,actions);
+    const selected={title:'Demo',fields:[{title:'Device',value:'Tablet'}],actions:[{title:'View',value:'Page'}]};
+    p.publish({...p.state,selected,counters:[{title:'Visits',value:'1'}]});
+    assert.deepEqual(d.sent.at(-1).payload.visits.selected,selected);
+    d.events.pause();
+    d.events.pause();
+    const count=d.sent.length;
+    p.publish(p.state);
+    assert.equal(d.sent.length,count);
+    d.events.resume();
+    d.events.resume();
+    assert.equal(p.pauses,1);
+    assert.equal(p.resumes,1);
+    assert.deepEqual(d.delays(),[]);
+    d.route('visitClose');
+    assert.deepEqual(d.delays(),[5000]);
+    assert.equal(d.sent.at(-1).payload.visits,null);
+    p.publish(p.state);
+    assert.equal(d.sent.at(-1).payload.visits,null);
+});
+
+test('visitor filters suspend through modal dismissal and restore on ready even if launch fails',()=>{
+    for(const action of ['visitDate','visitSegment']) {
+        const d=dashboard('visits');
+        d.route('ready');
+        const p=d.visitors[0], old=d.key();
+        d.filters.fail=action==='visitSegment';
+        d.route(action);
+        assert.equal(d.filters[0],action==='visitDate'?'detailDate':'detailSegment');
+        assert.equal(p.pauses,1);
+        if(!d.filters.fail) d.events.focus();
+        assert.notEqual(d.key(),old);
+        assert.deepEqual(d.sent.at(-1).payload.visits.rows,[]);
+        d.events.matomoReports({key:old,action:'visitClose'});
+        d.route('ready');
+        assert.equal(p.resumes,1);
+        assert.equal(d.requests.length,0);
+        assert.deepEqual(d.sent.at(-1).payload.visits,p.state);
+    }
+});
+
+test('visitor state is discarded on site switch, logout and removal during filtering',()=>{
+    for(const change of ['site','logout','filter']) {
+        const d=dashboard('visits');
+        d.route('ready');
+        const p=d.visitors[0];
+        if(change==='filter') d.route('visitDate');
+        if(change==='site') d.session.setWebsite({});
+        else d.events.remove(d.account);
+        assert.ok(p.disposed);
+        assert.equal(d.events.matomoReports,undefined);
+        const count=d.sent.length;
+        p.publish(p.state);
+        assert.equal(d.sent.length,count);
+    }
+});
+
+test('visitor screen pauses across backgrounded filter and account changes close it immediately',()=>{
+    const d=dashboard('visits');
+    d.route('ready');
+    const p=d.visitors[0];
+    d.route('visitSegment');
+    d.events.pause();
+    d.events.focus();
+    d.route('ready');
+    assert.equal(p.resumes,0);
+    d.events.resume();
+    assert.equal(p.pauses,1);
+    assert.equal(p.resumes,1);
+    d.session.getAccount=()=>null;
+    d.events.accountChanged();
+    assert.ok(p.disposed);
+    assert.equal(d.events.websiteChanged,undefined);
+    assert.equal(d.events.accountChanged,undefined);
+    assert.equal(d.sent.at(-1).action,'example.app.reports.close');
 });

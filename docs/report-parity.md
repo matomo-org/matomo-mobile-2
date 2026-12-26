@@ -79,3 +79,20 @@ verify an authenticated server response or visual rendering. On a test device,
 compare the graph with the same metric and period in Matomo, then expand, zoom,
 rotate, switch modes and return to the table. Check the account switch during
 loading and confirm no previous image survives.
+
+## Native visitor log and live visitors
+
+The dashboard and visitor-log startup route use the native visitor list.
+The Live screen shows rolling 30-minute and 24-hour counters separately
+from the filtered visit list. Search operates on the loaded page.
+Opening a visit stops automatic refresh while the timeline is being read.
+The Advanced option provides the original view for custom variables,
+identifiers and link navigation. Native display strings omit URL query
+parameters and fragments. No visitor identifiers are needed for selection.
+
+Run `node --test tests/nativeVisits.test.js tests/visitDisplay.test.js`.
+On a device with an authorized account compare the first page, Older and
+Newer, an empty date range, zero counters and a segment with the web report.
+Check rapid site switching, pause and resume, offline retry, large text and
+screen-reader navigation through a visit with events and ecommerce items.
+Device-level parity is pending.
