@@ -222,8 +222,9 @@ test('visitor log opens once for the selected session without fetching a dashboa
     d.route('visits');
     assert.equal(d.visitors.length,2);
     assert.ok(d.requests[0].cancelled);
-    d.route('visitAdvanced');
-    assert.equal(d.opened[0].name,'visitor_log');
+    d.route('visitClose');
+    assert.equal(d.opened.length,0);
+    d.events.blur();
     d.events.focus();
     d.route('ready');
     assert.equal(d.visitors.length,2);
@@ -239,7 +240,7 @@ test('catalog sends labels only and routes original models and categories', () =
         getReportName:()=>'Custom',get:()=> 'Dashboard',hasDimension:()=>dim,parameters:{private:true}});
     const rows=[model('API'),model('MultiSites'),model('Plugin',true),model('Plugin',false)];
     for (const [action,index,name] of [['report','0','report_with_dimension'],['report','1','report_without_dimension'],
-        ['category','0','report_composite'],['liveVisitors','','live_visitors']]) {
+        ['category','0','report_composite']]) {
         const d=dashboard('reports');
         d.route('ready');
         d.requests[0].callback(new Error('offline'));
@@ -249,20 +250,13 @@ test('catalog sends labels only and routes original models and categories', () =
         assert.deepEqual(d.sent.at(-1).payload.items,[item,item]);
         d.route('report','-1');
         d.route(action,index);
-        if(action!=='liveVisitors') {
-            assert.equal(d.opened.length,0);
-            assert.equal(d.providers.length,1);
-            assert.deepEqual(Array.from(d.providers[0].models),action==='category'?rows.slice(2):[rows[2+Number(index)]]);
-            assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),detail:{
-                title:action==='category'?'Dashboard':'Custom',busy:true,error:false,canBack:false,sections:[]}});
-            d.route('detailAdvanced');
-            assert.ok(d.providers[0].disposed);
-        } else {
-            assert.equal(d.visitors[0].state.mode,'live');
-            assert.equal(d.opened.length,0);
-            d.route('visitAdvanced');
-            assert.ok(d.visitors[0].disposed);
-        }
+        assert.equal(d.opened.length,0);
+        assert.equal(d.providers.length,1);
+        assert.deepEqual(Array.from(d.providers[0].models),action==='category'?rows.slice(2):[rows[2+Number(index)]]);
+        assert.deepEqual(d.sent.at(-1).payload,{key:d.key(),detail:{
+            title:action==='category'?'Dashboard':'Custom',busy:true,error:false,canBack:false,sections:[]}});
+        d.route('detailAdvanced');
+        assert.ok(d.providers[0].disposed);
         assert.equal(d.opened.length,1);
         assert.equal(d.opened[0].name,name);
         if(action==='report') assert.equal(d.opened[0].args.report,rows[2+Number(index)]);
@@ -435,6 +429,8 @@ test('native live visitors own polling until close and route timeline and page a
     assert.deepEqual(d.delays(),[5000]);
     d.route('liveVisitors');
     const p=d.visitors[0];
+    assert.equal(p.state.mode,'live');
+    assert.equal(d.opened.length,0);
     d.route('refresh');
     d.route('focus','yes');
     assert.deepEqual(d.delays(),[]);
@@ -473,6 +469,7 @@ test('visitor filters suspend through modal dismissal and restore on ready even 
         assert.equal(p.pauses,1);
         if(!d.filters.fail) d.events.focus();
         assert.notEqual(d.key(),old);
+        assert.equal(d.sent.at(-1).payload.visits.mode,'log');
         assert.deepEqual(d.sent.at(-1).payload.visits.rows,[]);
         d.events.matomoReports({key:old,action:'visitClose'});
         d.route('ready');
@@ -516,4 +513,56 @@ test('visitor screen pauses across backgrounded filter and account changes close
     assert.equal(d.events.websiteChanged,undefined);
     assert.equal(d.events.accountChanged,undefined);
     assert.equal(d.sent.at(-1).action,'example.app.reports.close');
+});
+
+test('visitor privacy is row scoped and only current link handles reach the provider',()=>{
+    const d=dashboard('visits');
+    d.route('ready');
+    const p=d.visitors[0];
+    const selected={id:'row-1',title:'Demo',hasPrivate:true,
+        fields:[{title:'Referrer',value:'Page',host:'example.invalid',link:'ref'}],
+        actions:[{title:'View',value:'Page',host:'example.invalid',link:'page'}]};
+    p.state.selected=selected;
+    p.publish(p.state);
+    d.route('visitPrivacy','old');
+    d.route('visitLink','example.invalid');
+    assert.deepEqual(p.actions,[]);
+    d.route('visitPrivacy','row-1');
+    selected.privateFields=[{title:'Demo field',value:'Synthetic'}];
+    p.publish(p.state);
+    assert.deepEqual(d.sent.at(-1).payload.visits.selected.privateFields,selected.privateFields);
+    d.route('visitLink','ref');
+    d.route('visitLink','page');
+    d.route('visitPrivacy','row-1');
+    p.publish(p.state);
+    assert.deepEqual(d.sent.at(-1).payload.visits.selected.privateFields,[]);
+    d.route('visitPrivacy','row-1');
+    p.publish(p.state);
+    d.events.pause();
+    assert.equal(d.sent.at(-1).action,'example.app.reports.visitorMask');
+    assert.deepEqual(d.sent.at(-1).payload,{key:d.key()});
+    d.route('visitLink','ref');
+    d.route('visitPrivacy','row-1');
+    d.events.resume();
+    // Even a stale provider snapshot must not restore a previous reveal.
+    assert.deepEqual(d.sent.at(-1).payload.visits.selected.privateFields,[]);
+    p.publish({...p.state,selected:{id:'row-2',title:'Other',fields:[],actions:[]}});
+    d.route('visitLink','page');
+    d.route('visitPrivacy','row-1');
+    assert.deepEqual(p.actions,[['visitPrivacy','row-1'],['visitLink','ref'],['visitLink','page'],
+        ['visitPrivacy','row-1'],['visitPrivacy','row-1']]);
+});
+
+test('native visitor controls mask on activity pause and confirm host before sending a handle',()=>{
+    const java=fs.readFileSync('app/platform/android/java/org/piwik/mobile2/dashboard/Dashboard.java','utf8');
+    const controls=java.split('final Application.ActivityLifecycleCallbacks privacyLifecycle')[1].split('void reportBack()')[0];
+    for(const part of ['onActivityPaused','maskVisitor();','selected.remove("privateFields")',
+        'request("visitPrivacy",id)','setStateDescription','setContentDescription','showPopup(dialog(',
+        'setMessage("Destino: "+hostname)','setNegativeButton("Cancelar",null)','visitorState==owner'])
+        assert.ok(controls.includes(part),part);
+    const confirm=controls.split('void confirmVisitLink(')[1].split('void visitorItems(')[0];
+    assert.ok(confirm.indexOf('setPositiveButton')>=0);
+    assert.ok(confirm.indexOf('request("visitLink",handle)')>confirm.indexOf('setPositiveButton'));
+    assert.ok(!java.includes('visitAdvanced'));
+    assert.ok(!fs.readFileSync('app/lib/materialDashboard.js','utf8').includes('visitAdvanced'));
 });

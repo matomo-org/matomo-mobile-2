@@ -243,12 +243,33 @@ exports.open = function (site, account, legacy) {
     function suspendVisitor() {
         if (!visitor || visitor.suspended) return;
         visitor.suspended = true;
+        visitor.reveal = null;
+        visitor.links = [];
+        if (visible && paused) send('visitorMask',{key:token});
         visitor.api.pause();
+    }
+    // Retain handles only. Never replay revealed values after a pause or row change.
+    function visitorPayload(owner,state) {
+        var selected = state.selected;
+        owner.row = selected && selected.hasPrivate && selected.id || null;
+        if (owner.row !== owner.reveal) owner.reveal = null;
+        owner.links = [];
+        if (!selected) return state;
+        if (!owner.reveal && selected.privateFields && selected.privateFields.length) {
+            selected = Object.assign({},selected,{privateFields:[]});
+            state = Object.assign({},state,{selected:selected});
+        }
+        [selected.fields,selected.actions,selected.privateFields].forEach(function (items) {
+            (items || []).forEach(function (item) {
+                if (item.host && item.link) owner.links.push(item.link);
+            });
+        });
+        return state;
     }
     function openVisitor(mode) {
         if (!sameSession() || visitor || provider) return;
         cancelReport();
-        var owner = visitor = {mode:mode, suspended:false, filtering:false};
+        var owner = visitor = {mode:mode, suspended:false, filtering:false, links:[], row:null, reveal:null};
         session.on('accountChanged',visitorIdentity);
         session.on('websiteChanged',visitorIdentity);
         owner.api = require('nativeVisits').create(session,function (state) {
@@ -263,7 +284,7 @@ exports.open = function (site, account, legacy) {
                     else fetch();
                 }
             } else if (sameSession() && !owner.suspended && ready) {
-                send('visitorState',{key:token,visits:state});
+                send('visitorState',{key:token,visits:visitorPayload(owner,state)});
             }
         });
         owner.api.open(mode);
@@ -285,11 +306,12 @@ exports.open = function (site, account, legacy) {
     }
     function visitAction(name,value) {
         if (!visitor || visitor.suspended || !sameSession()) return;
-        if (name === 'visitAdvanced') {
-            var controller = visitor.mode === 'live' ? 'live_visitors' : 'visitor_log';
-            hide();
-            Alloy.createController(controller).open();
-        } else if (name === 'visitDate' || name === 'visitSegment') {
+        if (name === 'visitPrivacy') {
+            if (!value || value !== visitor.row) return;
+            visitor.reveal = visitor.reveal ? null : value;
+        }
+        if (name === 'visitLink' && visitor.links.indexOf(value) < 0) return;
+        if (name === 'visitDate' || name === 'visitSegment') {
             visitor.filtering = true;
             suspendVisitor();
             hide();
@@ -411,7 +433,8 @@ exports.open = function (site, account, legacy) {
         case 'visits': openVisitor('log'); break;
         case 'visitDate':
         case 'visitSegment':
-        case 'visitAdvanced':
+        case 'visitPrivacy':
+        case 'visitLink':
         case 'visitClose':
         case 'visitBack':
         case 'visitRefresh':

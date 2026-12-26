@@ -55,7 +55,25 @@ function timeline(a, currency) {
     return {title:title, value:value.trim()};
 }
 
-exports.detail = function (visitor) {
+exports.privateFields = function (visitor) {
+    var v = visitor.attributes || visitor, fields = [];
+    function add(name, value) {
+        if (text(name) && text(value)) fields.push({title:text(name), value:text(value)});
+    }
+    add(tr('General_VisitorIP'), v.visitIp);
+    add('User ID', v.userId);
+    Object.keys(v.customVariables || {}).forEach(function (index) {
+        var item = v.customVariables[index];
+        if (!item || typeof item !== 'object') return;
+        var name = item['customVariableName' + index];
+        if (!/(password|token|secret|authorization|cookie)/i.test(name)) {
+            add(name, item['customVariableValue' + index]);
+        }
+    });
+    return fields;
+};
+
+exports.detail = function (visitor, register) {
     var v = visitor.attributes || visitor, fields = [], actions = [];
     function add(key, value) {
         if (text(value)) fields.push({title:tr(key), value:text(value)});
@@ -68,15 +86,18 @@ exports.detail = function (visitor) {
     add('Goals_Ecommerce',v.visitEcommerceStatus);
     add('General_FromReferrer',join([v.referrerTypeName,v.referrerName,v.referrerKeyword,
         v.referrerKeywordPosition,v.referrerUrl]));
+    if (register && text(v.referrerUrl)) register(fields[fields.length - 1], v.referrerUrl);
     add('UserSettings_VisitorSettings',join([v.deviceType,v.screenType,v.operatingSystem,v.browserName]));
     add('UserSettings_ColumnResolution',v.resolution);
     if (Array.isArray(v.pluginsIcons)) add('General_Plugins',join(v.pluginsIcons.map(function (p) {
         return p && (p.pluginName || p.name);
     })));
-    // Sensitive identifiers and arbitrary custom values remain in the existing advanced view.
+
     (Array.isArray(v.actionDetails) ? v.actionDetails : []).forEach(function (a) {
         if (!a || typeof a !== 'object') return;
-        actions.push(timeline(a,v.siteCurrency));
+        var action = timeline(a,v.siteCurrency);
+        if (register && a.url) register(action, a.url);
+        actions.push(action);
         if (Array.isArray(a.itemDetails)) a.itemDetails.forEach(function (item) {
             if (!item) return;
             actions.push({title:join([item.itemName,item.itemSKU]) || tr('Goals_Ecommerce'),

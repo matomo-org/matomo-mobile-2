@@ -38,3 +38,16 @@ test('live counters distinguish zero from missing data',()=>{
     assert.match(counters[1].value,/—/);
     assert.doesNotMatch(counters[1].value,/0/);
 });
+
+test('visit identifiers and custom variables are opt-in and links are attached to their own rows',()=>{
+    const v={visitIp:'192.0.2.1',userId:'demo-id',referrerUrl:'https://example.invalid/start',
+        customVariables:{1:{customVariableName1:'Count',customVariableValue1:0},
+                         2:{customVariableName2:'token',customVariableValue2:'omit-me'}},
+        actionDetails:[{type:'outlink',url:'https://example.invalid/more'}]};
+    const detail=display.detail(v,(field,url)=>{field.host='example.invalid';field.link=url.split('/').pop();});
+    assert.doesNotMatch(JSON.stringify(detail),/192\.0|demo-id|omit-me/);
+    assert.equal(detail.fields.find(f=>f.host).link,'start');
+    assert.equal(detail.actions[0].link,'more');
+    const privateFields=display.privateFields(v);
+    assert.deepEqual(Array.from(privateFields,f=>f.value),['192.0.2.1','demo-id','0']);
+});

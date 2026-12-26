@@ -8,6 +8,25 @@ exports.create = function (session, publish) {
     var request = null, timer = null, generation = 0;
     var paused = false, disposed = false, offset = 0, target = 0;
 
+    var links = Object.create(null), selectedVisitor = null;
+    function forget() {
+        links = Object.create(null);
+        selectedVisitor = null;
+    }
+
+    function register(field, url) {
+        if (!field || typeof url !== 'string' || /[\\\s\x00-\x1f]/.test(url)) return;
+        // Only the host and a short-lived handle cross the dashboard bridge.
+        var target = url.split(/[?#]/)[0];
+        var match = /^https?:\/\/([a-z0-9.-]+)(?::[0-9]{1,5})?(?:\/|$)/i.exec(target);
+        var token = account.get && account.get('tokenAuth');
+        if (token && target.indexOf(token) >= 0) return;
+        if (!match || /(?:token_auth|password|access_token)/i.test(target)) return;
+        field.host = match[1];
+        field.link = String(++serial);
+        links[field.link] = target;
+    }
+
     function valid() {
         return state && account && site && account === session.getAccount() &&
             site === session.getWebsite() && (!account.get || account.get('active') !== false);
@@ -24,6 +43,7 @@ exports.create = function (session, publish) {
 
     function close() {
         if (!state) return;
+        forget();
         state = null;
         stop();
         visitors = [];
@@ -54,6 +74,7 @@ exports.create = function (session, publish) {
     function load(start) {
         if (!valid()) return close();
         stop();
+        forget();
         target = start;
         state.selected = null;
         state.error = false;
@@ -162,6 +183,7 @@ exports.create = function (session, publish) {
         if (name === 'visitBack') {
             if (!state.selected) close();
             else {
+                forget();
                 state.selected = null;
                 emit();
                 schedule();
@@ -169,6 +191,17 @@ exports.create = function (session, publish) {
             return true;
         }
         if (paused || state.busy) return false;
+        if (name === 'visitPrivacy') {
+            if (!state.selected || !state.selected.hasPrivate || value !== state.selected.id) return false;
+            state.selected.privateFields = state.selected.privateFields ? null : display.privateFields(selectedVisitor);
+            emit();
+            return true;
+        }
+        if (name === 'visitLink') {
+            if (!state.selected || typeof value !== 'string' || !links[value]) return false;
+            Ti.Platform.openURL(links[value]);
+            return true;
+        }
         if (name === 'visitRefresh') load(state.error ? target : offset);
         else if (state.selected) return false;
         else if (name === 'visitOlder' && state.canOlder) load(offset + pageSize());
@@ -177,13 +210,20 @@ exports.create = function (session, publish) {
             var index = state.rows.findIndex(function (row) { return row.id === value; });
             if (index < 0) return false;
             stop();
-            state.selected = display.detail(visitors[index]);
+            selectedVisitor = visitors[index];
+            state.selected = display.detail(selectedVisitor, register);
+            state.selected.id = String(++serial);
+            state.selected.hasPrivate = display.privateFields(selectedVisitor).length > 0;
             emit();
         } else return false;
         return true;
     }
 
     function pause() {
+        if (state && state.selected && state.selected.privateFields) {
+            state.selected.privateFields = null;
+            emit();
+        }
         paused = true;
         stop();
     }

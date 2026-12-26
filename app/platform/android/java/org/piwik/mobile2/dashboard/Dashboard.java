@@ -73,6 +73,7 @@ final class Dashboard {
     LinearLayout catalogPanel;
     void receive(String action,JSONObject payload) {
         if("close".equals(action)) { dismiss(); return; }
+        if("visitorMask".equals(action)) { maskVisitor(); return; }
         if("visitorState".equals(action)) { receiveVisitors(payload.optJSONObject("visits")); return; }
         if("detail".equals(action)) {
             if(popup!=null) popup.dismiss();
@@ -119,6 +120,7 @@ final class Dashboard {
         if(report==null) draw(false);
     }
     void dismiss() {
+        host.unregisterActivityLifecycleCallbacks(privacyLifecycle);
         if(viewer!=null) viewer.dialog.dismiss();
         graphCache.evictAll();
         if(popup!=null) popup.dismiss();
@@ -126,6 +128,7 @@ final class Dashboard {
         visitorState=report=data=liveData=null;
     }
     void show() {
+        host.registerActivityLifecycleCallbacks(privacyLifecycle);
         setup();
         request("ready","");
     }
@@ -501,6 +504,28 @@ final class Dashboard {
                 detail(name,periodLabel()+" · "+value+" visualizações"));
         }
     }
+    // Clear the native view even if Titanium no longer has a current Activity
+    // and cannot broadcast the pause message.
+    boolean background;
+    final Application.ActivityLifecycleCallbacks privacyLifecycle=new Application.ActivityLifecycleCallbacks() {
+        @Override public void onActivityPaused(Activity activity) {
+            background=true;
+            maskVisitor();
+        }
+        @Override public void onActivityResumed(Activity activity) { background=false; }
+        @Override public void onActivityDestroyed(Activity activity) { dismiss(); }
+        @Override public void onActivityCreated(Activity activity,Bundle state) {}
+        @Override public void onActivityStarted(Activity activity) {}
+        @Override public void onActivityStopped(Activity activity) {}
+        @Override public void onActivitySaveInstanceState(Activity activity,Bundle state) {}
+    };
+    void maskVisitor() {
+        if(!visitorSelected()) return;
+        if(popup!=null) popup.dismiss();
+        JSONObject selected=visitorState.optJSONObject("selected");
+        selected.remove("privateFields");
+        updateVisitors();
+    }
     JSONObject visitorState;
     LinearLayout visitorHeader,visitorRows,visitorPager;
     String visitorQuery="";
@@ -521,6 +546,7 @@ final class Dashboard {
             visitorScroll=0;
         } else if(!selected && next.optJSONObject("selected")!=null) visitorScroll=scroller.getScrollY();
         visitorState=next;
+        if(background && visitorSelected()) visitorState.optJSONObject("selected").remove("privateFields");
         if(reset || selected!=visitorSelected()) {
             draw(true);
             if(!reset && selected) scroller.post(()->scroller.scrollTo(0,visitorScroll));
@@ -580,12 +606,8 @@ final class Dashboard {
                 ()->launchController("visitSegment")),weight(1));
             visitorHeader.addView(filters,FILL,WRAP);
         }
-        LinearLayout tools=horizontal();
-        if(!busy) tools.addView(button(error?"Tentar novamente":"Atualizar",R.drawable.mr_refreshcw,
-            surface,accent,()->request("visitRefresh","")),weight(2));
-        tools.addView(button("Avançado",0,surface,ink,()->launchController("visitAdvanced")));
-        for(int i=0;i<tools.getChildCount();i++) ((MaterialButton)tools.getChildAt(i)).setSingleLine(false);
-        visitorHeader.addView(tools,FILL,WRAP);
+        if(!busy) visitorHeader.addView(button(error?"Tentar novamente":"Atualizar",R.drawable.mr_refreshcw,
+            surface,accent,()->request("visitRefresh","")),FILL,WRAP);
         if(busy || error) {
             TextView status=label(busy?"Atualizando visitas…":"Não foi possível carregar as visitas.",14,muted,true);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -593,6 +615,20 @@ final class Dashboard {
         }
         if(selected!=null) {
             visitorItems(selected.optJSONArray("fields"),false);
+            String id=selected.optString("id","");
+            if(selected.optBoolean("hasPrivate") && !id.isEmpty() && !busy) {
+                JSONArray fields=selected.optJSONArray("privateFields");
+                boolean shown=fields!=null && fields.length()>0;
+                MaterialButton toggle=button(shown?"Ocultar dados privados":"Mostrar dados privados",
+                    0,surface,accent,()->{
+                        if(!background && visitorSelected() && visitorState.optJSONObject("selected")==selected)
+                            request("visitPrivacy",id);
+                    });
+                toggle.setSingleLine(false);
+                toggle.setStateDescription(shown?"Dados visíveis":"Dados ocultos");
+                visitorRows.addView(toggle,FILL,WRAP);
+                if(shown) visitorItems(fields,false);
+            }
             TextView timeline=label("Linha do tempo",19,ink,true);
             timeline.setAccessibilityHeading(true);
             visitorRows.addView(timeline);
@@ -624,6 +660,17 @@ final class Dashboard {
         scroller.scrollTo(0,0);
         request(action,"");
     }
+    void confirmVisitLink(String handle,String hostname) {
+        if(background || !visitorSelected()) return;
+        JSONObject owner=visitorState;
+        showPopup(dialog("Abrir no navegador?")
+            .setMessage("Destino: "+hostname)
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Abrir",(dialog,index)->{
+                if(!background && visitorState==owner && popup==dialog)
+                    request("visitLink",handle);
+            }));
+    }
     void visitorItems(JSONArray items,boolean timeline) {
         for(int i=0;i<items.length();i++) {
             JSONObject item=items.optJSONObject(i);
@@ -640,6 +687,14 @@ final class Dashboard {
             row.addView(text,weight(1));
             row.setScreenReaderFocusable(true);
             visitorRows.addView(row,FILL,WRAP);
+            String handle=item.optString("link",""), hostname=item.optString("host","");
+            if(!handle.isEmpty() && !hostname.isEmpty() && !visitorState.optBoolean("busy")) {
+                MaterialButton open=button("Abrir no navegador",R.drawable.mr_globe,surface,accent,
+                    ()->confirmVisitLink(handle,hostname));
+                open.setSingleLine(false);
+                open.setContentDescription("Abrir "+hostname+" no navegador. Requer confirmação.");
+                visitorRows.addView(open,FILL,WRAP);
+            }
             divide(visitorRows);
         }
     }
