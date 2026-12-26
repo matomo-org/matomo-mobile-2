@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UIKit
 import Charts
 
@@ -80,11 +81,17 @@ private struct ReportDetail: Decodable {
 }
 
 private struct VisitState: Decodable {
-    struct Field: Decodable { let title, value: String }
+    struct Field: Decodable {
+        let title, value: String
+        let link, host: String?
+    }
     struct Row: Decodable, Identifiable { let id, title, subtitle, time: String }
     struct Selection: Decodable {
         let title: String
         let fields, actions: [Field]
+        let id: String?
+        let hasPrivate: Bool?
+        let privateFields: [Field]?
     }
     let mode, period, segment: String
     let busy, error, canOlder, canNewer: Bool
@@ -465,6 +472,11 @@ private struct VisitPage: View {
     let filterFailed: Bool
     let action: (String, String) -> Void
     @State private var query = ""
+    private struct Destination: Identifiable {
+        let id, host, visitID: String
+    }
+    @State private var destination: Destination?
+    @State private var revealedID: String?
     private var title: String { visits.mode == "live" ? "Live visitors" : "Visitor log" }
     private var background: Color { Color(uiColor: .secondarySystemBackground) }
     private var matches: [VisitState.Row] {
@@ -492,7 +504,6 @@ private struct VisitPage: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { action("visitRefresh", "") }
                     Button("Date", systemImage: "calendar") { action("visitDate", "") }
                     Button("Segment", systemImage: "line.3.horizontal.decrease.circle") { action("visitSegment", "") }
-                    Button("Advanced", systemImage: "slider.horizontal.3") { action("visitAdvanced", "") }
                 }.buttonStyle(.bordered).disabled(visits.busy).frame(minHeight: 44)
             }
             if filterFailed { Text("Couldn’t open filter. Try again.").font(.footnote) }
@@ -516,6 +527,23 @@ private struct VisitPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(uiColor: .systemBackground).ignoresSafeArea())
             .accessibilityAddTraits(.isModal)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                revealedID = nil
+                destination = nil
+            }
+            .onChange(of: visits.selected?.id) { _, _ in
+                revealedID = nil
+                destination = nil
+            }
+            .alert(item: $destination) { target in
+                Alert(title: Text("Open in browser?"), message: Text(verbatim: target.host),
+                      primaryButton: .default(Text("Open")) {
+                          guard let current = visits.selected, current.id == target.visitID else { return }
+                          let fields = current.fields + current.actions + (current.privateFields ?? [])
+                          guard fields.contains(where: { $0.link == target.id && $0.host == target.host }) else { return }
+                          action("visitLink", target.id)
+                      }, secondaryButton: .cancel())
+            }
             .accessibilityAction(.escape) { action(visits.selected == nil ? "visitClose" : "visitBack", "") }
     }
 
@@ -562,11 +590,43 @@ private struct VisitPage: View {
         }
     }
 
+    @ViewBuilder private func browserButton(_ field: VisitState.Field) -> some View {
+        if let link = field.link, !link.isEmpty, let host = field.host, !host.isEmpty,
+           let id = visits.selected?.id, !id.isEmpty {
+            Button("Open in browser", systemImage: "safari") {
+                destination = Destination(id: link, host: host, visitID: id)
+            }.frame(minHeight: 44).disabled(visits.busy)
+                .accessibilityLabel(Text("Open in browser, \(host)"))
+                .accessibilityHint("Asks for confirmation first")
+        }
+    }
+
+    private func visitField(_ field: VisitState.Field) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent(field.title, value: field.value).accessibilityElement(children: .combine)
+            browserButton(field)
+        }
+    }
+
     @ViewBuilder private func timeline(_ selected: VisitState.Selection) -> some View {
         Text(selected.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
         ForEach(0..<selected.fields.count, id: \.self) { index in
-            let field = selected.fields[index]
-            LabeledContent(field.title, value: field.value).accessibilityElement(children: .combine)
+            visitField(selected.fields[index])
+        }
+        if selected.hasPrivate == true, let id = selected.id, !id.isEmpty {
+            let fields = selected.privateFields ?? []
+            let shown = revealedID == id && !fields.isEmpty
+            Button(shown ? "Hide private details" : "Show private details",
+                   systemImage: shown ? "eye.slash" : "eye") {
+                revealedID = shown ? nil : id
+                action("visitPrivacy", id)
+            }.frame(minHeight: 44).disabled(visits.busy)
+                .accessibilityValue(shown ? "Visible" : "Hidden")
+            if shown {
+                ForEach(0..<fields.count, id: \.self) { index in
+                    visitField(fields[index]).privacySensitive()
+                }
+            }
         }
         Text("Visit actions").font(.headline).accessibilityAddTraits(.isHeader)
         if selected.actions.isEmpty { Text("No recorded actions").foregroundStyle(.secondary) }
@@ -578,10 +638,13 @@ private struct VisitPage: View {
                     if index + 1 < selected.actions.count { Rectangle().fill(teal).frame(width: 2) }
                 }.padding(.top, 5).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).fontWeight(.semibold)
-                    Text(item.value).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title).fontWeight(.semibold)
+                        Text(item.value).foregroundStyle(.secondary)
+                    }.accessibilityElement(children: .combine)
+                    browserButton(item)
                 }.padding(.bottom, 8)
-            }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+            }.fixedSize(horizontal: false, vertical: true)
         }
     }
 }

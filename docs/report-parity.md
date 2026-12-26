@@ -86,9 +86,10 @@ The dashboard and visitor-log startup route use the native visitor list.
 The Live screen shows rolling 30-minute and 24-hour counters separately
 from the filtered visit list. Search operates on the loaded page.
 Opening a visit stops automatic refresh while the timeline is being read.
-The Advanced option provides the original view for custom variables,
-identifiers and link navigation. Native display strings omit URL query
-parameters and fragments. No visitor identifiers are needed for selection.
+Private visit fields are hidden until explicitly revealed. Backgrounding the app
+hides the fields again. Browser links require confirmation and use HTTP(S)
+destinations without query strings or fragments. The native view receives a
+host and temporary handle for each link. No visitor identifiers are needed for selection.
 
 Run `node --test tests/nativeVisits.test.js tests/visitDisplay.test.js`.
 On a device with an authorized account compare the first page, Older and

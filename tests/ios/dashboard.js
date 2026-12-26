@@ -84,11 +84,23 @@ const nativeVisits = {create(current, publish) {
         action(name,value) {
             this.calls.push([name,value]);
             if (name === 'visitClose') return publish(null);
-            if (name === 'visitSelect') this.data.selected = {title:'Demo',fields:[],actions:[{title:'Page',value:'Home'}]};
+            if (name === 'visitSelect') this.data.selected = {
+                id:'selection1',title:'Demo',hasPrivate:true,
+                fields:[{title:'Source',value:'Demo',host:'example.test',link:'field1'}],
+                actions:[{title:'Page',value:'Home',host:'example.test',link:'action1'}]
+            };
+            if (name === 'visitPrivacy') {
+                const selected = this.data.selected;
+                selected.privateFields = selected.privateFields ? null : [{title:'Demo field',value:'private-fixture'}];
+            }
             if (name === 'visitBack') this.data.selected = null;
             publish(this.data);
         },
-        pause() { this.pauses++; }, resume() { this.resumes++; },
+        pause() {
+            this.pauses++;
+            if (this.data.selected) this.data.selected.privateFields = null;
+        },
+        resume() { this.resumes++; publish(this.data); },
         dispose() { this.disposed = true; publish(null); }
     };
     visitInstances.push(instance);
@@ -320,6 +332,29 @@ assert.equal(sent.at(-1).visits.mode,'live');
 assert.equal(opens,openedBeforeLive);
 act('visitSelect','row1');
 assert.equal(sent.at(-1).visits.selected.actions[0].value,'Home');
+assert.ok(!JSON.stringify(sent).includes('private-fixture'));
+act('visitPrivacy','stale');
+act('visitLink','example.test');
+act('visitLink','stale');
+assert.equal(liveVisits.calls.length,1);
+act('visitPrivacy','selection1');
+assert.equal(sent.at(-1).visits.selected.privateFields[0].value,'private-fixture');
+act('visitPrivacy','selection1');
+assert.ok(!sent.at(-1).visits.selected.privateFields);
+act('visitPrivacy','selection1');
+const revealed = sent.at(-1).visits;
+events.pause();
+const hiddenStart = sent.length - 1;
+act('visitLink','field1');
+events.resume();
+liveVisits.publish(revealed);
+assert.ok(!JSON.stringify(sent.slice(hiddenStart)).includes('private-fixture'));
+act('visitLink','field1');
+act('visitLink','action1');
+assert.deepEqual(liveVisits.calls.splice(1),[
+    ['visitPrivacy','selection1'],['visitPrivacy','selection1'],['visitPrivacy','selection1'],
+    ['visitLink','field1'],['visitLink','action1']
+]);
 act('visitBack');
 assert.equal(sent.at(-1).visits.selected,null);
 act('visitOlder');
@@ -327,7 +362,7 @@ act('visitNewer');
 act('visitRefresh');
 assert.deepEqual(liveVisits.calls,[['visitSelect','row1'],['visitBack',''],['visitOlder',''],['visitNewer',''],['visitRefresh','']]);
 act('visitAdvanced');
-assert.equal(legacy,'live_visitors');
+assert.equal(opens,openedBeforeLive);
 const previous = metadata, count = opens;
 session.setWebsite(model(3),owner);
 assert.ok(previous.aborted);
@@ -379,8 +414,7 @@ for (const screen of ['reports','live','visits']) {
         assert.equal(sent.at(-1).filterFailed,false);
         assert.equal(requests.length,before);
         act('visitAdvanced');
-        assert.equal(legacy,'visitor_log');
-        assert.equal(opens,opened+1);
+        assert.equal(opens,opened);
         act('visitClose');
         assert.ok(log.disposed);
         assert.equal(sent.at(-1).visits,null);
@@ -468,9 +502,15 @@ for (const name of ['Close','Back','Retry','Metric','Child','More','Date','Segme
 }
 assert.ok(dashboard.includes('.accessibilityValue(Text(row.value))'));
 const visitView = dashboard.slice(dashboard.indexOf('private struct VisitPage:'),dashboard.indexOf('private struct Dashboard:'));
-for (const name of ['Close','Back','Refresh','Older','Newer','Select','Date','Segment','Advanced']) {
+for (const name of ['Close','Back','Refresh','Older','Newer','Select','Date','Segment','Privacy','Link']) {
     assert.ok(visitView.includes('"visit' + name + '"'));
 }
+assert.doesNotMatch(visitView,/visitAdvanced|openURL/);
+assert.match(visitView,/willResignActiveNotification/);
+assert.match(visitView,/\.privacySensitive\(\)/);
+assert.match(visitView,/message: Text\(verbatim: target.host\)/);
+assert.ok(visitView.includes('action("visitLink", target.id)'));
+assert.ok(visitView.includes('action("visitPrivacy", id)'));
 assert.match(visitView,/Search loaded visits/);
 assert.match(visitView,/selected.actions/);
 assert.match(visitView,/visits.counters/);

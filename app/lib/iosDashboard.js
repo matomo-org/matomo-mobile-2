@@ -18,7 +18,7 @@ exports.open = function (Alloy) {
     var current, generation = 0, timer, active = false, visible = false, live = start === 'live';
     var sites = [], siteRequest, siteGeneration = 0;
 
-    var visitsProvider, visitsPaused = false;
+    var visitsProvider, visitsPaused = false, revealedVisit = null;
 
     function send() {
         state.start = start;
@@ -275,16 +275,25 @@ exports.open = function (Alloy) {
         var old = visitsProvider;
         visitsProvider = null;
         visitsPaused = false;
+        revealedVisit = null;
         state.visits = null;
         state.filterFailed = false;
         if (old) old.dispose();
+    }
+    // A paused provider may republish its last selection on resume. Only pass
+    // private fields after a reveal for this exact visit, without mutating it.
+    function visitSnapshot(visits) {
+        var selected = visits && visits.selected;
+        if (!selected || !selected.hasPrivate || selected.id !== revealedVisit) revealedVisit = null;
+        if (!selected || revealedVisit || !selected.privateFields) return visits;
+        return Object.assign({}, visits, {selected: Object.assign({}, selected, {privateFields: []})});
     }
     function openVisits(mode) {
         if (visitsProvider || provider || !visible || !active || !session.getWebsite() || !session.getAccount()) return;
         cancel();
         var instance = require('nativeVisits').create(session, function (visits) {
             if (visitsProvider !== instance) return;
-            state.visits = visits;
+            state.visits = visitSnapshot(visits);
             if (visits === null) disposeVisits();
             if (!visible || !active) return;
             send();
@@ -299,13 +308,26 @@ exports.open = function (Alloy) {
     function suspendVisits() {
         if (!visitsProvider || visitsPaused) return;
         visitsPaused = true;
+        revealedVisit = null;
+        if (state.visits && state.visits.selected) {
+            state.visits = visitSnapshot(state.visits);
+            send();
+        }
         visitsProvider.pause();
     }
     function visitAction(name, value) {
         if (!visible || !active || visitsPaused || !state.visits) return;
-        if (name === 'visitAdvanced') {
-            Alloy.createController(state.visits.mode === 'live' ? 'live_visitors' : 'visitor_log').open();
-        } else if (name === 'visitDate' || name === 'visitSegment') {
+        var selected = state.visits.selected;
+        if (name === 'visitPrivacy' || name === 'visitLink') {
+            if (!selected || typeof value !== 'string' || !value) return;
+            if (name === 'visitPrivacy') {
+                if (!selected.hasPrivate || selected.id !== value) return;
+                revealedVisit = selected.privateFields && selected.privateFields.length ? null : value;
+            } else if (!selected.fields.concat(selected.actions, selected.privateFields || []).some(function (field) {
+                return field.link === value && field.host;
+            })) return;
+        }
+        if (name === 'visitDate' || name === 'visitSegment') {
             state.filterFailed = !require('reportFilters').open(session,
                 name === 'visitDate' ? 'detailDate' : 'detailSegment');
             if (visible) send();
@@ -318,7 +340,8 @@ exports.open = function (Alloy) {
             switch (event.action) {
                 case 'visitClose': case 'visitBack': case 'visitRefresh':
                 case 'visitOlder': case 'visitNewer': case 'visitSelect':
-                case 'visitDate': case 'visitSegment': case 'visitAdvanced':
+                case 'visitDate': case 'visitSegment':
+                case 'visitPrivacy': case 'visitLink':
                     visitAction(event.action, event.value);
             }
             return;

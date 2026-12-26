@@ -4,6 +4,7 @@ const {EventEmitter} = require('node:events');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+const opened = [];
 const requests = [], timers = new Set(), collections = {};
 const alloy = {createCollection(name) { return new collections[name](); }};
 const display = {
@@ -12,7 +13,11 @@ const display = {
         assert.ok(visitor.city);
         return {id, title: visitor.city, subtitle: '', time: ''};
     },
-    detail(visitor) { return {title: visitor.city, fields: [], actions: visitor.actions}; },
+    privateFields() { return [{title:'Demo',value:'Example'}]; },
+    detail(visitor, register) {
+        const referrer = {};
+        register(referrer,'https://example.invalid/path?omit=1#part');
+        return {title: visitor.city, fields: [referrer], actions: visitor.actions}; },
     counters(short, long) {
         return [short, long].map(c => ({title: 'Visits', value: String(c.visits)}));
     }
@@ -27,6 +32,7 @@ const modules = {
 };
 function load(path) {
     const context = {
+        Ti:{Platform:{openURL:url=>opened.push(url)}},
         exports: {}, require(name) { assert.ok(modules[name], name); return modules[name]; },
         _: {extend: Object.assign, isArray: Array.isArray},
         setTimeout(fn, ms) {
@@ -80,7 +86,7 @@ const session = Object.assign(new EventEmitter(), {
 });
 const api = load('../app/lib/nativeVisits').create(session, value => {
     const json = JSON.stringify(value);
-    assert.doesNotMatch(json, /private/);
+    assert.doesNotMatch(json, /"private"|omit=1/);
     state = JSON.parse(json);
     changes++;
 });
@@ -100,8 +106,21 @@ assert.equal(timers.size, 0);
 const oldId = state.rows[0].id;
 assert.equal(api.action('visitSelect', oldId), true);
 assert.deepEqual(state.selected.actions, rows(1)[0].actions);
+const selection=state.selected.id, link=state.selected.fields[0].link;
+assert.ok(state.selected.hasPrivate);
+assert.equal(state.selected.privateFields,undefined);
+assert.ok(api.action('visitPrivacy',selection));
+assert.equal(state.selected.privateFields[0].value,'Example');
+assert.ok(api.action('visitLink',link));
+assert.deepEqual(opened,['https://example.invalid/path']);
+api.pause();
+api.resume();
+assert.equal(state.selected.privateFields,null);
+assert.ok(!api.action('visitLink','https://example.invalid'));
+assert.ok(!api.action('visitPrivacy','old'));
 api.action('visitBack');
 assert.equal(state.selected, null);
+assert.ok(!api.action('visitLink',link));
 api.action('visitOlder');
 assert.equal(params().filter_offset, 15);
 latest().fail();
