@@ -12,6 +12,10 @@ function L(key)
 
 var refreshIntervalInMs = 45000;
 var refreshTimer = null;
+var paused = false;
+var covered = false;
+var closed = false;
+var loading = false;
 $.emptyData = new (require('ui/emptydata'));
 
 $.countdown.init(parseInt(refreshIntervalInMs / 1000, 10));
@@ -27,6 +31,11 @@ function registerEvents()
     var session = require('session');
     session.on('websiteChanged', onWebsiteChanged);
     session.on('segmentChanged', onSegmentChanged);
+
+    // Android report views share one activity. Track navigation separately.
+    $.index.addEventListener('blur', onBlur);
+    Ti.App.addEventListener('pause', onPause);
+    Ti.App.addEventListener('resume', onResume);
 }
 
 function unregisterEvents()
@@ -35,6 +44,9 @@ function unregisterEvents()
     session.off('websiteChanged', onWebsiteChanged);
     session.off('segmentChanged', onSegmentChanged);
 
+    Ti.App.removeEventListener('pause', onPause);
+    Ti.App.removeEventListener('resume', onResume);
+    $.index.removeEventListener('blur', onBlur);
     $.index.removeEventListener('focus', restartTimerIfSomeVisitorsAreAlreadyDisplayed);
     $.index.removeEventListener('open', onOpen);
     $.liveTable.removeEventListener('click', openVisitor);
@@ -54,16 +66,15 @@ function onOpen()
 
 function onClose()
 {
+    closed = true;
     $.emptyData && $.emptyData.cleanupIfNeeded();
 
     unregisterEvents();
-    stopHandleBackgroundEvents();
     stopRefreshTimer();
 
     // this frees a lot of memory
     $.liveTable.setData([]);
 
-    $.countdown && $.countdown.stop();
     $.destroy();
     $.off();
 }
@@ -84,22 +95,26 @@ function onSegmentChanged()
 
 function stopRefreshTimer() {
 
-    if (refreshTimer) {
-        // do no longer execute autoRefresh if user opens another app or returns the home screen (only for iOS)
+    if (refreshTimer !== null) {
         clearTimeout(refreshTimer);
+        refreshTimer = null;
     }
     
     $.countdown.stop();
 }
 
 function startRefreshTimer (timeoutInMs) {
+    if (closed || paused || covered || loading) {
+        return;
+    }
     stopRefreshTimer();
 
     $.countdown.init(parseInt(timeoutInMs / 1000, 10));
     $.countdown.start();
 
     refreshTimer = setTimeout(function () {
-        if (doRefresh) {
+        refreshTimer = null;
+        if (!closed && !paused && !covered && !loading) {
             doRefresh();
         }
     }, timeoutInMs);
@@ -119,6 +134,10 @@ function openVisitor(event)
 
 function render(account, counter30Min, counter24Hours, visitorDetails)
 {
+    loading = false;
+    if (closed) {
+        return;
+    }
     if (!visitorDetails || !visitorDetails.length) {
         showReportHasNoVisitors(L('Mobile_NoVisitorsShort'), L('Mobile_NoVisitorFound'));
         return;
@@ -191,13 +210,17 @@ function showLoadingMessage()
 
 function onFetchError(undefined, error)
 {
-    if (error) {
+    loading = false;
+    if (!closed && error) {
         showReportHasNoVisitors(error.getError(), error.getMessage());
     }
 }
 
 function doRefresh()
 {
+    if (closed) {
+        return;
+    }
     var accountModel = require('session').getAccount();
     var siteModel    = require('session').getWebsite();
     var segmentModel = require('session').getSegment();
@@ -207,11 +230,16 @@ function doRefresh()
         return;
     }
 
+    loading = true;
     showLoadingMessage();
     piwikLiveVisitors.fetchVisitors(accountModel, segmentModel, siteModel.id, render, onFetchError);
 }
 
 function restartTimerIfSomeVisitorsAreAlreadyDisplayed() {
+    if (!covered) {
+        return;
+    }
+    covered = false;
     if ($.liveTable && $.liveTable.data && $.liveTable.data.length) {
         // start auto refresh again if user returns to this window from a previous displayed window
         
@@ -219,37 +247,21 @@ function restartTimerIfSomeVisitorsAreAlreadyDisplayed() {
     }
 }
 
-function onResume () {
-    if ($.liveTable && $.liveTable.data && $.liveTable.data.length) {
+function onBlur() {
+    covered = true;
+    stopRefreshTimer();
+}
 
+function onResume () {
+    if (paused) {
+        paused = false;
         startRefreshTimer(3000);
     }
 }
 
 function onPause () {
-    if (stopRefreshTimer) {
-        stopRefreshTimer();
-    }
-}
-
-function handleBackgroundEvents()
-{
-    var activity = require('ui/helper').getAndroidActivity($.index);
-
-    if (activity) {
-        activity.onPause = stopRefreshTimer;
-        activity.onStop = stopRefreshTimer;
-    }
-}
-
-function stopHandleBackgroundEvents()
-{
-    var activity = require('ui/helper').getAndroidActivity($.index);
-
-    if (activity) {
-        activity.onPause = function () {};
-        activity.onStop = function () {};
-    }
+    paused = true;
+    stopRefreshTimer();
 }
 
 function toggleReportConfiguratorVisibility ()
@@ -269,7 +281,6 @@ function toggleReportChooserVisibility()
 exports.open = function () 
 {
     registerEvents();
-    handleBackgroundEvents();
     require('layout').open($.index);
     doRefresh();
 };
