@@ -152,6 +152,12 @@ function fetchImageGraphUrlToRenderGraph()
 
 function render()
 {
+    if (args.restoreLastSite && !hasUsedSearch()) {
+        args.restoreLastSite = false;
+        var saved = require("materialDashboard").lastSite(accountModel);
+        var allowed = saved && $.piwikWebsites.get(saved);
+        if (allowed) { websiteChosen(allowed); return; }
+    }
     if (!hasFoundWebsites() && hasUsedSearch()) {
         var params = {title: L('SitesManager_NotFound') + ' ' + getSearchText()};
         $.websitesTable.setData([Alloy.createWidget('org.piwik.tableviewrow', null, params).getRow()]);

@@ -28,7 +28,7 @@ function onSiteSelected(event)
 var firstTime = true;
 function openDashboard(account)
 {
-    var dashboard = Alloy.createController('all_websites_dashboard', {enableGoBack: !firstTime});
+    var dashboard = Alloy.createController('all_websites_dashboard', {enableGoBack: !firstTime, restoreLastSite: firstTime});
     dashboard.on('websiteChosen', onSiteSelected);
     dashboard.on('websiteChosen', function () {
         this.close();

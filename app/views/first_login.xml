@@ -8,6 +8,7 @@
                 <View id="headerView">
                     <ImageView id="logoImage"/>
                 </View>
+                <Label id="welcomeTitle"/>
                 <View id="loginform" />
                 <View class="footerSpacer" />
             </View>

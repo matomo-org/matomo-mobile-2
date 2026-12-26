@@ -1,0 +1,92 @@
+# Android dashboard and home screen widgets
+
+This change targets Matomo Mobile 2.7.0 on Android, based on revision
+`913862ef6b2216ca5d6e350f80756d64fff71861`. The application ID remains
+`org.piwik.mobile2`. Use a clean checkout and a disposable emulator for manual
+testing. A debug APK can conflict with a production installation.
+
+## Build without installing
+
+The reference environment uses Node.js 24.22.2, Titanium CLI 9.2.0, Alloy
+3.1.0, Titanium SDK 13.4.1.GA, JDK 25.0.4 and Android SDK platform 36 with
+Build Tools 36.0.0 and platform-tools. The minimum Android API is 33.
+Configure JAVA_HOME and ANDROID_HOME and make the Android command-line tools
+available on PATH. Use an Android SDK with the required licenses already
+accepted. The first Gradle run needs access to dependency repositories.
+
+Run these commands from the repository root in a POSIX shell. Keep the CLI
+installation outside the checkout. Skip the SDK installation if already listed.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir" titanium@9.2.0 alloy@3.1.0
+export PATH="$tools_dir/node_modules/.bin:$PATH"
+ti sdk list
+ti sdk install 13.4.1.GA
+ti info -t android
+ti build -p android -T device -b --no-prompt --no-colors
+```
+
+If using a dedicated Titanium configuration, insert
+`--config-file "$CONFIG_FILE"` immediately after `ti` in each command.
+The build-only flag skips installation. The generated Gradle project produces
+`build/android/app/build/outputs/apk/debug/app-debug.apk`. Use the SDK's
+`apksigner verify` and `aapt2 dump badging` with that path to check signing,
+package and version. Debug keys and build timestamps vary between environments.
+Do not distribute the debug build or add generated files to source control.
+
+## Automated tests
+
+```sh
+node --test tests/*.test.js
+```
+
+The tests use synthetic inputs and need no account or network. They cover
+report parsing, cancellation, site changes, legacy navigation, independent
+widget instances, incomplete samples, stale history and logout. They exercise
+the JavaScript bridge with simulated events. Native rendering needs a separate
+manual check.
+
+## Manual checks
+
+1. On a disposable API 33+ emulator, use an authorized test server and test
+   account. Verify the login screen in two languages, including a language
+   with long labels. Check both themes and larger text sizes.
+2. Choose a site. Compare visitors, visits and page views with Matomo for
+   today, yesterday, 7 days and 30 days. Today and yesterday use a seven-day
+   trend ending on the selected date. Missing values should remain unavailable.
+3. Switch sites during a request. Check that late results cannot overwrite the
+   selected site. Open Live, channels and the legacy reports, then return.
+   Check offline recovery. The world map cannot place visits without coordinates.
+4. Visit two sites in the app. Add Live and Last Visits from the launcher.
+   Tap each site label to configure it. Change the date range for Last Visits.
+   Resize independently, including narrow tall and wide layouts around
+   175 × 256 dp and 373 × 256 dp. Verify clipping, empty states, five-minute
+   counts and partial device breakdowns.
+5. Background the app, wait for stale data and resume. Remove the test account
+   and verify cached reports disappear. Never use personal data in screenshots.
+
+## Data flow and limitations
+
+Alloy owns the session. The dashboard receives display data through a
+non-exported receiver. The widgets show locally cached summaries, including
+site names and visit details, visible to anyone who can view the home screen.
+Only add widgets where this is appropriate. Widget receivers do not store
+credentials or make authenticated requests. While active, the app refreshes
+widget reports every minute. Background redraws cannot fetch fresh data.
+
+The login uses the existing Matomo translations and its original button label.
+The new native dashboard and widgets have predominantly Brazilian Portuguese
+labels, some English labels and locale-specific formatting. They do not yet
+follow all Matomo language choices. Extract the native strings and plural forms
+and connect date and number formatting to the selected language before a
+fully localized release.
+
+## Licensing
+
+The [project license](../LICENSE) applies, including the existing exception.
+See also [LEGALNOTICE](../LEGALNOTICE). Vector resources are adapted from
+[Lucide](https://lucide.dev/) under ISC, including Feather-derived icons
+under MIT. The point map is derived from [Natural Earth](https://www.naturalearthdata.com/),
+which is public domain. Keep the [bundled attribution and license texts](../app/platform/android/res/raw/mr_licenses.txt)
+with redistributed assets.

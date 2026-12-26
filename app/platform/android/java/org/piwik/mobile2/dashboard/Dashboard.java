@@ -1,0 +1,557 @@
+package org.piwik.mobile2.dashboard;
+
+import android.app.*;
+import android.appwidget.AppWidgetManager;
+import android.content.*;
+import android.content.res.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import android.window.OnBackInvokedDispatcher;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.navigation.NavigationBarView;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import org.json.*;
+import org.piwik.mobile2.R;
+import org.piwik.mobile2.widgets.Live;
+import org.piwik.mobile2.widgets.Visits;
+import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+final class Dashboard {
+    static final Locale LOCALE=Locale.forLanguageTag("pt-BR");
+    static final int FILL=-1, WRAP=-2;
+    static final String[] PERIODS={"today","yesterday","last7","last30"};
+    static final String[] LABELS={"Hoje","Ontem","Últimos 7 dias","Últimos 30 dias"};
+    static final String[] TABS={"Início","Ao vivo","Relatórios","Mais"};
+    static final int[] ICONS={R.drawable.mr_house,R.drawable.mr_radio,R.drawable.mr_chartcolumn,R.drawable.mr_ellipsis};
+    final String key,site;
+    final Activity host;
+    final SharedPreferences prefs;
+    final Handler main=new Handler(Looper.getMainLooper());
+    Context context;
+    Dialog window;
+    BottomSheetDialog sheet;
+    LinearLayout body;
+    ScrollView scroller;
+    BottomNavigationView nav;
+    int tab,ink,muted,line,accent,surface,base,card,positive;
+    String period;
+    boolean dark,loading=true,failed;
+    JSONObject data;
+    long updated;
+    private final Runnable periodic = new Runnable() {
+        @Override public void run() {
+            if(window==null || !window.isShowing()) return;
+            if (tab==1 && window.getWindow().getDecorView().hasWindowFocus() && !loading) request("refresh","");
+            main.postDelayed(this,60000);
+        }
+    };
+
+    Dashboard(Activity host,JSONObject state) {
+        this.host=host;
+        key=state.optString("key");
+        site=state.optString("site");
+        period=state.optString("period","last7");
+        tab=Math.max(0,Math.min(3,state.optInt("tab")));
+        prefs=host.getSharedPreferences("matomo.appearance",Context.MODE_PRIVATE);
+    }
+    void request(String action,String value) { ReportsReceiver.dispatch(key,tab,action,value); }
+    void receive(String action,JSONObject payload) {
+        if("close".equals(action)) { dismiss(); return; }
+        if("sites".equals(action)) { sites(payload.optJSONArray("sites")); return; }
+        if("loading".equals(action)) {
+            String next=payload.optString("period");
+            if(!next.equals(period)) data=null;
+            period=next;loading=true;failed=false;
+        } else if("result".equals(action) && period.equals(payload.optString("period"))) {
+            loading=false;
+            failed=payload.optBoolean("error") || payload.optJSONObject("data")==null;
+            data=payload.optJSONObject("data");
+            if(!failed) updated=System.currentTimeMillis();
+        } else return;
+        draw(false);
+    }
+    void dismiss() {
+        main.removeCallbacksAndMessages(null);
+        if(sheet!=null) sheet.dismiss();
+        if(window!=null) window.dismiss();
+        data=null;
+    }
+    void show() {
+        setup();
+        request("ready","");
+        main.postDelayed(periodic,60000);
+    }
+    private void setup() {
+        String mode=prefs.getString("mode","system");
+        Configuration config=new Configuration(host.getResources().getConfiguration());
+        dark="dark".equals(mode) || ("system".equals(mode) && config.isNightModeActive());
+        config.uiMode=(config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) |
+            (dark?Configuration.UI_MODE_NIGHT_YES:Configuration.UI_MODE_NIGHT_NO);
+        ink=dark?0xfff4f6ff:0xff0e1328;
+        muted=dark?0xffbcc8db:0xff506077;
+        line=dark?0xff303d52:0xffdce6eb;
+        accent=dark?0xff67e9e5:0xff006b70;
+        positive=dark?0xff61e4b3:0xff006442;
+        surface=dark?0xff202b40:0xfff1f6fa;
+        base=dark?0xff12192b:0xfffcfdff;
+        card=dark?0xff1c3040:0xffedfafa;
+        context=new ContextThemeWrapper(host,R.style.ReportsSurface);
+        ((ContextThemeWrapper)context).applyOverrideConfiguration(config);
+        window=new Dialog(context,R.style.ReportsSurface);
+        window.setOwnerActivity(host);
+        window.setCanceledOnTouchOutside(false);
+        window.setCancelable(false);
+        Window w=window.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(base));
+        w.setStatusBarColor(base);
+        w.setNavigationBarColor(surface);
+        w.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
+        LinearLayout root=vertical();
+        root.setBackgroundColor(base);
+        w.setDecorFitsSystemWindows(false);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            Insets area=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(area.left,area.top,area.right,area.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        LinearLayout top=horizontal();
+        top.setPadding(dp(18),dp(6),dp(18),0);
+        MaterialButton selector=button(site,R.drawable.mr_globe,0x00000000,ink,()->request("sites",""));
+        selector.setStrokeColor(ColorStateList.valueOf(0xff01b4b8));
+        selector.setStrokeWidth(dp(1));
+        selector.setIconTint(ColorStateList.valueOf(accent));
+        selector.setEllipsize(TextUtils.TruncateAt.END);
+        selector.setMaxWidth(Math.max(dp(150),host.getResources().getDisplayMetrics().widthPixels-dp(105)));
+        selector.setContentDescription("Selecionar site: "+site);
+        top.addView(selector);
+        top.addView(new Space(context),weight(1));
+        MaterialButton options=button("",R.drawable.mr_settings2,surface,ink,this::filters);
+        options.setContentDescription("Filtros e atualização");
+        options.setIconPadding(0);
+        options.setPadding(dp(13),0,dp(13),0);
+        options.setCornerRadius(dp(24));
+        top.addView(options,dp(48),dp(48));
+        root.addView(top,FILL,WRAP);
+        scroller=new ScrollView(context);
+        scroller.setFillViewport(true);
+        body=vertical();
+        body.setPadding(dp(20),dp(8),dp(20),dp(24));
+        body.setClipChildren(false);
+        scroller.addView(body,FILL,WRAP);
+        root.addView(scroller,new LinearLayout.LayoutParams(FILL,0,1));
+        nav=new BottomNavigationView(context);
+        nav.setBackgroundColor(surface);
+        nav.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        nav.setItemHorizontalTranslationEnabled(false);
+        nav.setItemActiveIndicatorEnabled(true);
+        nav.setItemActiveIndicatorWidth(dp(64));
+        nav.setItemActiveIndicatorHeight(dp(32));
+        nav.setItemActiveIndicatorColor(ColorStateList.valueOf(dark?0xff0e414c:0xffc3f3f0));
+        ColorStateList tint=new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{accent,ink});
+        nav.setItemIconTintList(tint);
+        nav.setItemTextColor(tint);
+        for(int i=0;i<TABS.length;i++) nav.getMenu().add(0,100+i,i,TABS[i]).setIcon(ICONS[i]);
+        nav.setSelectedItemId(100+tab);
+        nav.setOnItemSelectedListener(item->{
+            tab=item.getItemId()-100;
+            draw(true);
+            if(tab==1 && !loading && System.currentTimeMillis()-updated>=60000) request("refresh","");
+            return true;
+        });
+        root.addView(nav,FILL,WRAP);
+        window.setContentView(root);
+        draw(true);
+        window.show();
+        w.setLayout(FILL,FILL);
+        int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        w.getInsetsController().setSystemBarsAppearance(dark?0:flags,flags);
+        window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->{
+                if(tab!=0) nav.setSelectedItemId(100);
+                else request("back","");
+            });
+    }
+    int dp(float x) {return Math.round(context.getResources().getDisplayMetrics().density*x);}
+    static String number(long n) {return n<0?"—":NumberFormat.getIntegerInstance(LOCALE).format(n);}
+    static String metric(JSONObject d,String key) {return number(d.optLong(key,-1));}
+    LinearLayout vertical() {
+        LinearLayout l=new LinearLayout(context);l.setOrientation(LinearLayout.VERTICAL);return l;
+    }
+    LinearLayout horizontal() {
+        LinearLayout l=new LinearLayout(context);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+    }
+    LinearLayout.LayoutParams weight(float ratio) {return new LinearLayout.LayoutParams(0,WRAP,ratio);}
+    TextView label(String text,int size,int color,boolean bold) {
+        TextView v=new TextView(context);
+        v.setText(text);v.setTextSize(size);v.setTextColor(color);
+        v.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
+        v.setFontFeatureSettings("tnum");
+        v.setIncludeFontPadding(false);
+        return v;
+    }
+    MaterialButton button(String text,int icon,int bg,int color,Runnable run) {
+        MaterialButton b=new MaterialButton(context);
+        b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(color);
+        b.setCornerRadius(dp(12));b.setMinWidth(0);b.setMinimumWidth(0);
+        b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setPadding(dp(12),0,dp(12),0);
+        b.setSingleLine(true);
+        b.setInsetTop(dp(6));b.setInsetBottom(dp(6));
+        b.setBackgroundTintList(ColorStateList.valueOf(bg));
+        b.setElevation(0);
+        if(icon!=0) { b.setIconResource(icon);b.setIconSize(dp(18));b.setIconTint(ColorStateList.valueOf(color)); }
+        b.setOnClickListener(v->run.run());
+        return b;
+    }
+    ImageView icon(int drawable,int color,int size) {
+        ImageView v=new ImageView(context);
+        v.setImageResource(drawable);v.setColorFilter(color);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return v;
+    }
+    void press(View v,Runnable action) {
+        v.setMinimumHeight(dp(48));
+        v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x2401b4b8),null,new ColorDrawable(Color.WHITE)));
+        v.setOnClickListener(x->action.run());
+    }
+    void gap(LinearLayout parent,int h) {parent.addView(new Space(context),FILL,dp(h));}
+    void divide(LinearLayout parent) {
+        View v=new View(context);v.setBackgroundColor(line);parent.addView(v,FILL,dp(.65f));
+    }
+    LinearLayout tonal() {
+        MaterialCardView c=new MaterialCardView(context);
+        c.setCardBackgroundColor(card);
+        c.setRadius(dp(24));c.setStrokeWidth(0);c.setCardElevation(dp(4));
+        c.setOutlineAmbientShadowColor(0x6601b4b8);
+        c.setOutlineSpotShadowColor(0x8801b4b8);
+        LinearLayout inner=horizontal();
+        inner.setPadding(dp(8),dp(12),dp(8),dp(12));
+        c.addView(inner,FILL,WRAP);
+        gap(body,13);body.addView(c,FILL,WRAP);gap(body,9);
+        return inner;
+    }
+    void title(String title) {
+        gap(body,6);
+        TextView t=label(title,30,ink,true);
+        t.setAccessibilityHeading(true);
+        body.addView(t);
+        gap(body,8);
+    }
+    void section(String title,Runnable tap) {
+        gap(body,8);
+        LinearLayout row=horizontal();row.setMinimumHeight(dp(48));
+        TextView heading=label(title,20,ink,true);
+        heading.setAccessibilityHeading(true);
+        row.addView(heading,weight(1));
+        if(tap!=null) row.addView(button("Ver tudo",0,Color.TRANSPARENT,accent,tap));
+        body.addView(row,FILL,WRAP);
+    }
+    LinearLayout entry(LinearLayout parent,int icon,String title,String note,String amount,Runnable tap) {
+        LinearLayout row=horizontal();
+        row.setMinimumHeight(dp(56));
+        if(icon!=0) {
+            ImageView image=icon(icon,accent,20);
+            image.setPadding(dp(8),dp(8),dp(8),dp(8));
+            GradientDrawable bg=new GradientDrawable();bg.setColor(surface);bg.setCornerRadius(dp(12));
+            image.setBackground(bg);
+            row.addView(image,dp(36),dp(36));
+        }
+        LinearLayout left=vertical();
+        left.setPadding(icon==0?0:dp(10),dp(8),dp(6),dp(8));
+        TextView name=label(title,15,ink,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
+        left.addView(name);
+        if(note!=null && !note.isEmpty()) left.addView(label(note,13,muted,false));
+        row.addView(left,weight(1));
+        if(amount!=null) row.addView(label(amount,14,ink,true));
+        if(tap!=null) {
+            row.addView(icon(R.drawable.mr_chevronright,muted,18));
+            press(row,tap);
+        }
+        parent.addView(row,FILL,WRAP); divide(parent);
+        return row;
+    }
+    LinearLayout sheet(String title) {
+        if(sheet!=null) sheet.dismiss();
+        sheet=new BottomSheetDialog(context);
+        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        ScrollView scroll=new ScrollView(context);
+        LinearLayout content=vertical();
+        content.setBackgroundColor(base);
+        content.setPadding(dp(22),dp(20),dp(22),dp(36));
+        content.addView(label(title,23,ink,true));gap(content,14);
+        scroll.addView(content,FILL,WRAP);
+        sheet.setContentView(scroll);sheet.show();
+        return content;
+    }
+    void detail(String title,String message) {
+        LinearLayout list=sheet(title);
+        list.addView(label(message,16,muted,false));
+        gap(list,16);
+        list.addView(button("Abrir relatórios detalhados",R.drawable.mr_chartcolumn,surface,accent,()->request("legacy","")));
+    }
+    void filters() {
+        LinearLayout list=sheet("Opções");
+        entry(list,R.drawable.mr_refreshcw,"Atualizar agora",null,null,()->{sheet.dismiss();request("refresh","");});
+        entry(list,R.drawable.mr_globe,"Escolher site",site,null,()->request("sites",""));
+        if(tab==0 || tab==2) entry(list,R.drawable.mr_calendardays,"Período",periodLabel(),null,this::periods);
+        entry(list,R.drawable.mr_chartcolumn,"Relatórios detalhados",null,null,()->request("legacy",""));
+    }
+    String periodLabel() {return LABELS[Math.max(0,Arrays.asList(PERIODS).indexOf(period))];}
+    void periods() {
+        LinearLayout list=sheet("Período");
+        for(int i=0;i<PERIODS.length;i++) {
+            final int index=i;
+            entry(list,R.drawable.mr_calendardays,LABELS[i],null,period.equals(PERIODS[i])?"✓":null,()->{
+                sheet.dismiss();request("period",PERIODS[index]);
+            });
+        }
+    }
+    void sites(JSONArray names) {
+        LinearLayout list=sheet("Escolher site");
+        if(names!=null) for(int i=0;i<names.length();i++) {
+            final int index=i;
+            entry(list,R.drawable.mr_globe,names.optString(i),null,null,()->request("choose",String.valueOf(index)));
+        }
+        entry(list,R.drawable.mr_panelstopleft,"Todos os sites","Pesquisar ou trocar de conta",null,()->request("browse",""));
+    }
+
+    void draw(boolean reset) {
+        int scroll=reset?0:scroller.getScrollY();
+        body.removeAllViews();
+        if(tab==3) more();
+        else {
+            if(tab==1) {
+                LinearLayout heading=horizontal();
+                heading.addView(label("Ao vivo",29,ink,true),weight(1));
+                heading.addView(label("Últimos 5 min",13,positive,true));
+                body.addView(heading,FILL,WRAP);
+            } else {
+                title(tab==0?"Visão geral":"Canais");
+                body.addView(button(periodLabel()+"  ⌄",R.drawable.mr_calendardays,surface,ink,this::periods));
+            }
+            if(loading) {
+                LinearProgressIndicator progress=new LinearProgressIndicator(context);
+                progress.setIndeterminate(true);
+                progress.setIndicatorColor(accent);
+                body.addView(progress,FILL,dp(5));
+            }
+            if(failed || (data==null && !loading)) {
+                gap(body,28);
+                body.addView(label("Não foi possível carregar os dados deste site.",17,ink,true));
+                body.addView(button("Tentar novamente",R.drawable.mr_refreshcw,surface,accent,()->request("refresh","")));
+                entry(body,R.drawable.mr_globe,"Escolher outro site",null,null,()->request("browse",""));
+            } else if(data!=null) {
+                if(tab==0) home(); else if(tab==1) live(); else channels();
+            }
+            if(data!=null && updated>0) {
+                gap(body,14);
+                String time=new SimpleDateFormat("HH:mm",LOCALE).format(new Date(updated));
+                body.addView(label("Atualizado às "+time,12,muted,false));
+            }
+        }
+        scroller.post(()->scroller.scrollTo(0,scroll));
+    }
+
+    void home() {
+        gap(body,6);
+        body.addView(label("Visitantes únicos",15,muted,false));
+        LinearLayout hero=horizontal();
+        TextView number=label(metric(data,"visitors"),42,ink,true);
+        number.setMaxLines(1);
+        number.setAutoSizeTextTypeUniformWithConfiguration(20,42,1,2);
+        hero.addView(number,new LinearLayout.LayoutParams(WRAP,dp(60)));
+        double change=data.optDouble("change");
+        if(Double.isFinite(change)) {
+            String sign=change<0?"↓ ":change>0?"↑ ":"";
+            TextView badge=label(sign+String.format(LOCALE,"%.1f%%",Math.abs(change)),13,
+                change<0?(dark?0xffffb5af:0xff99342b):positive,true);
+            badge.setPadding(dp(10),dp(6),dp(10),dp(6));
+            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(18));
+            bg.setColor(change<0?(dark?0xff422530:0xffffeeed):(dark?0xff103b34:0xffd9f8ef));
+            badge.setBackground(bg);
+            hero.addView(new Space(context),dp(10),1);
+            hero.addView(badge);
+            badge.setContentDescription("Variação sobre o período anterior: "+badge.getText());
+        }
+        body.addView(hero,FILL,WRAP);
+        JSONArray series=data.optJSONArray("series");
+        if(series!=null && series.length()>1) {
+            body.addView(new ReportChart(this,ReportChart.Kind.SERIES,series,0),FILL,dp(148));
+            if(period.equals("today") || period.equals("yesterday"))
+                body.addView(label("Visitantes por dia · últimos 7 dias até "+periodLabel().toLowerCase(LOCALE),12,muted,false));
+        } else body.addView(label("Evolução indisponível para este período.",14,muted,false));
+        LinearLayout stats=tonal();
+        summary(stats,"Visitas",metric(data,"visits"));
+        summary(stats,"Visualizações",metric(data,"views"));
+        JSONArray pages=data.optJSONArray("pages");
+        section("Páginas populares",()->pages(sheet("Páginas populares"),pages,10));
+        pages(body,pages,3);
+    }
+    void summary(LinearLayout stats,String title,String amount) {
+        if(stats.getChildCount()>0) {
+            View v=new View(context);v.setBackgroundColor(line);stats.addView(v,dp(1),dp(38));
+        }
+        LinearLayout block=vertical();
+        block.setPadding(dp(10),dp(1),dp(6),dp(1));
+        block.addView(label(title,13,muted,false)); gap(block,4);
+        block.addView(label(amount,21,ink,true));
+        stats.addView(block,weight(1));
+    }
+    void pages(LinearLayout target,JSONArray list,int max) {
+        if(list==null || list.length()==0) {target.addView(label("Sem páginas disponíveis.",14,muted,false));return;}
+        for(int i=0;i<Math.min(list.length(),max);i++) {
+            JSONObject item=list.optJSONObject(i);
+            if(item==null) continue;
+            String name=item.optString("label"), value=metric(item,"value");
+            entry(target,R.drawable.mr_filetext,name,null,value,()->
+                detail(name,periodLabel()+" · "+value+" visualizações"));
+        }
+    }
+    void channels() {
+        JSONArray channels=data.optJSONArray("channels");
+        long total=data.optLong("visits",-1);
+        if(channels==null) channels=new JSONArray();
+        long sum=0;
+        for(int i=0;i<channels.length();i++) sum+=channels.optJSONObject(i).optLong("value");
+        if(total>0 && sum<=total) {
+            ReportChart donut=new ReportChart(this,ReportChart.Kind.CHANNELS,channels,total);
+            donut.setContentDescription(number(total)+" visitas. Distribuição por canal abaixo.");
+            body.addView(donut,FILL,dp(210));
+        }
+        section("Origem das visitas",null);
+        if(channels.length()==0) body.addView(label(total==0?"Sem visitas neste período.":"Canais indisponíveis.",15,muted,false));
+        if(total>0 && sum!=total) body.addView(label("Distribuição parcial dos canais.",13,muted,false));
+        for(int i=0;i<channels.length();i++) {
+            JSONObject item=channels.optJSONObject(i);
+            String name=item.optString("label"),value=metric(item,"value");
+            String share=total>0 && sum<=total?String.format(LOCALE,"%.1f%%",100.0*item.optLong("value")/total):"—";
+            LinearLayout row=entry(body,0,name,null,value+"     "+share,()->
+                detail(name,periodLabel()+" · "+value+" visitas · "+share));
+            View dot=new View(context);
+            GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(ReportChart.PALETTE[i%ReportChart.PALETTE.length]);dot.setBackground(circle);
+            LinearLayout.LayoutParams dotParams=new LinearLayout.LayoutParams(dp(11),dp(11));
+            dotParams.rightMargin=dp(10);row.addView(dot,0,dotParams);
+        }
+        gap(body,12);
+        entry(body,R.drawable.mr_chartcolumn,"Relatórios detalhados","Abrir a navegação clássica",null,()->request("legacy",""));
+        entry(body,R.drawable.mr_filetext,"Páginas",null,null,()->pages(sheet("Páginas populares"),data.optJSONArray("pages"),10));
+    }
+
+    static String city(JSONObject row) {
+        String country=row.optString("country","");
+        String flag="";
+        if(country.matches("[A-Z]{2}")) for(char letter:country.toCharArray()) flag+=new String(Character.toChars(127397+letter));
+        String name=row.optString("city","");
+        return (flag.isEmpty()?"":flag+"  ")+(name.trim().isEmpty()?"Local desconhecido":name);
+    }
+    static String device(String value) {
+        switch(value) { case "phone":return "Celular";case "desktop":return "Desktop";case "tablet":return "Tablet";default:return "Outro"; }
+    }
+    void live() {
+        JSONObject live=data.optJSONObject("live");
+        if(live==null || System.currentTimeMillis()-updated>=300000) {
+            body.addView(button("Atualização pendente",R.drawable.mr_refreshcw,surface,accent,()->request("refresh","")));
+            return;
+        }
+        gap(body,16);
+        LinearLayout hero=horizontal();
+        hero.addView(label(metric(live,"visitors"),44,ink,true));
+        hero.addView(new Space(context),dp(12),1);
+        hero.addView(label("visitantes\nativos agora",14,muted,true));
+        body.addView(hero,FILL,WRAP);
+        JSONArray items=live.optJSONArray("rows");
+        final JSONArray rows=items==null?new JSONArray():items;
+        ReportChart map=new ReportChart(this,ReportChart.Kind.WORLD,rows,0);
+        map.setContentDescription("Abrir lista de visitas por cidade");
+        press(map,()->cities(rows));
+        body.addView(map,FILL,dp(138));
+        body.addView(button("Visitas por cidade",R.drawable.mr_mappin,Color.TRANSPARENT,accent,()->cities(rows)));
+        LinearLayout devices=tonal();
+        String[] labels={"phone","desktop","tablet"};
+        int[] icons={R.drawable.mr_smartphone,R.drawable.mr_monitor,R.drawable.mr_tablet};
+        for(int i=0;i<labels.length;i++) {
+            String key=labels[i];
+            if(i>0) {View divider=new View(context);divider.setBackgroundColor(line);devices.addView(divider,dp(1),dp(38));}
+            LinearLayout item=vertical();item.setGravity(Gravity.CENTER);
+            LinearLayout counter=horizontal();
+            counter.addView(icon(icons[i],accent,19));
+            counter.addView(label(" "+metric(live,key),19,ink,true));
+            item.addView(counter);gap(item,4);
+            item.addView(label(device(key),13,muted,false));
+            press(item,()->visits(sheet("Visitas · "+device(key)),rows,key,rows.length()));
+            devices.addView(item,weight(1));
+        }
+        boolean partial=live.isNull("phone");
+        body.addView(label(partial?"Amostra parcial · totais por dispositivo indisponíveis":
+            "Visitas por dispositivo"+(live.optInt("other")>0?" · Outros: "+live.optInt("other"):""),12,muted,false));
+        section("Últimas visitas",()->visits(sheet("Últimas visitas"),rows,null,rows.length()));
+        visits(body,rows,null,3);
+    }
+    void cities(JSONArray rows) {
+        LinearLayout list=sheet("Visitas por cidade");
+        Map<String,Integer> counts=new LinkedHashMap<>();
+        for(int i=0;i<rows.length();i++) counts.merge(city(rows.optJSONObject(i)),1,Integer::sum);
+        if(counts.isEmpty()) list.addView(label("Sem localização disponível.",15,muted,false));
+        counts.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed())
+            .forEach(item->entry(list,0,item.getKey(),null,number(item.getValue()),null));
+    }
+    void visits(LinearLayout parent,JSONArray rows,String filter,int limit) {
+        int shown=0;
+        for(int i=0;i<rows.length() && shown<limit;i++) {
+            JSONObject v=rows.optJSONObject(i);
+            String kind=v.optString("device");
+            if(filter!=null && !kind.equals(filter)) continue;
+            long when=v.optLong("time")*1000;
+            long seconds=(System.currentTimeMillis()-when)/1000;
+            if(seconds<0 || seconds>=300) continue;
+            String relative=seconds<60?"Agora":"há "+seconds/60+" min";
+            String source=v.optString("source");
+            if(source.isEmpty()) source="Origem desconhecida";
+            String details=source+" · "+device(kind)+" · "+new SimpleDateFormat("HH:mm:ss",LOCALE).format(new Date(when));
+            entry(parent,0,city(v),source,relative,()->detail(city(v),details));
+            shown++;
+        }
+        if(shown==0) parent.addView(label("Sem visitas disponíveis nos últimos 5 min.",14,muted,false));
+    }
+    void more() {
+        title("Mais");
+        entry(body,R.drawable.mr_circleuserround,"Conta e servidor","Gerenciar contas do Matomo",null,()->request("accounts",""));
+        entry(body,R.drawable.mr_globe,"Sites",site,null,()->request("sites",""));
+        entry(body,R.drawable.mr_layoutgrid,"Widgets","Ao vivo e Last Visits",null,this::widgets);
+        entry(body,R.drawable.mr_moon,"Aparência",dark?"Escura":"Clara",null,this::appearance);
+        entry(body,R.drawable.mr_chartcolumn,"Relatórios detalhados",null,null,()->request("legacy",""));
+    }
+    void widgets() {
+        LinearLayout list=sheet("Widgets");
+        list.addView(label("Após adicionar, toque no site do widget para escolher uma configuração independente.",15,muted,false));
+        AppWidgetManager manager=AppWidgetManager.getInstance(host);
+        for(Class<?> type:new Class<?>[]{Live.class,Visits.class}) {
+            String name=type==Live.class?"Ao vivo":"Last Visits";
+            entry(list,R.drawable.mr_layoutgrid,name,"Adicionar à tela inicial",null,()->{
+                if(!manager.isRequestPinAppWidgetSupported() ||
+                    !manager.requestPinAppWidget(new ComponentName(host,type),null,null))
+                    Toast.makeText(context,"Abra Widgets na tela inicial e selecione Matomo.",Toast.LENGTH_LONG).show();
+            });
+        }
+    }
+    void appearance() {
+        LinearLayout list=sheet("Aparência");
+        String[] modes={"system","light","dark"},names={"Sistema","Clara","Escura"};
+        for(int i=0;i<modes.length;i++) {
+            String mode=modes[i];
+            entry(list,0,names[i],null,mode.equals(prefs.getString("mode","system"))?"✓":null,()->{
+                prefs.edit().putString("mode",mode).apply();
+                sheet.dismiss();window.dismiss();setup();
+            });
+        }
+    }
+}

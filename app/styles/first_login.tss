@@ -11,7 +11,7 @@
 
 "#mainView": {
     layout: 'vertical',
-    height: Ti.UI.FILL,
+    height: Ti.UI.SIZE,
     top: 0
 },
 
@@ -22,7 +22,7 @@
 },
 
 "#headerView[platform=android]": {
-    height: '180dp'
+    height: "124dp"
 },
 
 "#logoImage": {
@@ -34,8 +34,8 @@
 
 "#logoImage[platform=android]": {
     image: "/images/logo_png_page.png",
-    width: '294dp',
-    height: '48dp',
+    width: "196dp", left: "22dp",
+    height: "32dp",
 },
 
 "#loginform": {
@@ -45,8 +45,8 @@
 },
 
 "#loginform[platform=android]": {
-    left: '16dp',
-    right: '16dp'
+    left: "22dp",
+    right: "22dp"
 },
 
 ".footerSpacer": {
@@ -55,4 +55,10 @@
 
 ".footerSpacer[platform=android]": {
     height: '40dp',
+}
+
+"#welcomeTitle": {
+    left: "22dp", right: "22dp", height: Ti.UI.SIZE,
+    font: {fontSize: "29sp",fontWeight:"bold"}, color:"#0E1328",
+    bottom: "24dp", text: L('Mobile_AddAccount')
 }

@@ -19,6 +19,12 @@ function onClose()
 var args     = arguments[0] || {};
 var accounts = Alloy.Collections.appAccounts;
 
+if (OS_ANDROID && Ti.UI.USER_INTERFACE_STYLE_DARK !== undefined && Ti.UI.userInterfaceStyle === Ti.UI.USER_INTERFACE_STYLE_DARK) {
+    $.content.backgroundColor = "#12192B";
+    $.welcomeTitle.color = "#F4F6FF";
+    $.headerView.backgroundColor = "#F1F6FA";
+}
+
 var loginform = Alloy.createController('login_form', {accounts: accounts});
 
 var accountCreatorFooter = Alloy.createController('account_creator_footer', {
@@ -26,7 +32,7 @@ var accountCreatorFooter = Alloy.createController('account_creator_footer', {
 });
 
 $.loginform.add(loginform.getView());
-$.content.add(accountCreatorFooter.getView());
+$.mainView.add(accountCreatorFooter.getView());
 
 
 
