@@ -20,7 +20,7 @@ Controller names below refer to `app/controllers/*.js`. Use the site's report me
 | Source | Behavior | Native parity risk |
 | --- | --- | --- |
 | `report_chooser`, `report_composite`, `report_overview*` | Group by category. The chooser skips API and MultiSites. Load visible previews on scroll, preserving model parameters. Dimension previews request `filter_truncate=3`, summaries request `filter_limit=1`. Tap through to the full report. | A preview can omit rows. Verify complete results, section order and independent failures for large categories. There is no separate section-open action. |
-| `report_with_dimension*`, `report_row`, `report_metadata`, `report_metrics_chooser` | Show date, selected metric, sorted labels, formatted values and available logos. Toggle Show All and Show Less, returning to the expansion point. | `more` supports expansion. Collapse and logos have no explicit representation. |
+| `report_with_dimension*`, `report_row`, `report_metadata`, `report_metrics_chooser` | Show date, selected metric, sorted labels, formatted values and available logos. Toggle Show All and Show Less, returning to the expansion point. | `more` supports expansion. Show less returns to the first 40 rows locally and re-expansion uses the same metric. Logos still require verification. |
 | `report_subtable`, `app/models/piwikProcessedReport.js` | Resolve child module, action and subtable ID from metadata. Fetch with the current date, segment, metric and row limit. | Keep request parameters in JS. A duplicate label must never select the wrong child. |
 | `report_without_dimension` | Display metric tiles. Selecting a tile changes the metric and refreshes the report. | Preserve all metrics, units and selected state even without child rows. |
 | `report_configurator`, `report/date.js` under `app/lib` for date logic | Site, date and segment changes affect report requests. | Dashboard period shortcuts alone cannot represent every filter. Date and segment still use legacy controls. |
@@ -46,7 +46,7 @@ type Detail = {
     id: string, title: string, date: string, metric: string,
     metrics: Array<{id: string, title: string}>,
     rows: Array<{title: string, value: string, child: string, chartValue?: number}>,
-    more: boolean, error: boolean
+    more: boolean, expanded?: boolean, error: boolean
   }>
 }
 ```

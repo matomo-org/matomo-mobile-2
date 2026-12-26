@@ -425,6 +425,7 @@ exports.open = function (site, account, legacy) {
         case 'detailGraphMetric':
         case 'detailMetric':
         case 'detailChild':
+        case 'detailLess':
         case 'detailMore': detailAction(e.action,e.value); break;
         case 'catalog': catalog(); break;
         case 'category':

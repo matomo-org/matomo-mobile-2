@@ -47,6 +47,7 @@ final class Dashboard {
     JSONObject report;
     String query="";
     ScrollView scroller;
+    String collapseTarget;
     BottomNavigationView nav;
     int tab,ink,muted,line,accent,surface,base,card,positive;
     String period;
@@ -446,7 +447,13 @@ final class Dashboard {
                 body.addView(label("Atualizado às "+time,12,muted,false));
             }
         }
-        scroller.post(()->scroller.scrollTo(0,scroll));
+        String target=collapseTarget;
+        collapseTarget=null;
+        scroller.post(()->{
+            View anchor=target==null?null:body.findViewWithTag("page-"+target);
+            if(anchor==null) scroller.scrollTo(0,scroll);
+            else anchor.requestRectangleOnScreen(new android.graphics.Rect(0,0,anchor.getWidth(),anchor.getHeight()),true);
+        });
     }
 
     void home() {
@@ -1102,8 +1109,16 @@ final class Dashboard {
         }
         if(shown==0 && !busy && !section.optBoolean("error"))
             panel.addView(label(term.isEmpty()?"Sem dados.":"Nenhum resultado.",14,muted,false));
-        if(section.optBoolean("more") && !busy)
-            panel.addView(button("Mostrar mais",0,surface,accent,()->request("detailMore",id)),FILL,WRAP);
+        if(section.optBoolean("expanded") && !busy)
+            panel.addView(button("Mostrar menos",0,surface,accent,()->{
+                collapseTarget=id;
+                request("detailLess",id);
+            }),FILL,WRAP);
+        if(section.optBoolean("more") && !busy) {
+            MaterialButton more=button("Mostrar mais",0,surface,accent,()->request("detailMore",id));
+            more.setTag("page-"+id);
+            panel.addView(more,FILL,WRAP);
+        }
     }
     void catalog() {
         LinearLayout panel=contentDialog("Todos os relatórios");
