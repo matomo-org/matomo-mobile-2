@@ -16,10 +16,34 @@ function tick() {
     callback();
 }
 const win = {add() {}, addEventListener(name, fn) { handlers[name] = fn; }};
+const detailListeners = {}, pages = [], filters = [];
+const native = {exports: {}, require(name) {
+    assert.equal(name, 'alloy');
+    return {createCollection(name) {
+        assert.equal(name, 'piwikProcessedReport');
+        return {
+            columns: {}, getMetrics: () => ({visits:'Visits', hits:'Hits'}),
+            getModule: () => 'Plugin', getActionToLoadSubTables: () => 'children',
+            hasDimension: () => true, getReportDate: () => 'Today',
+            models: Array(41).fill({getTitle: () => 'Demo', getValue: () => '21', getSubtableId: () => 7}),
+            abortRunningRequests() { this.aborted = true; },
+            fetchProcessedReports(metric, options) { pages.push({metric, options, request:this}); }
+        };
+    }};
+}};
+vm.runInNewContext(fs.readFileSync('app/lib/nativeReports.js','utf8'), native);
 const session = {
+    getReportDate: () => null, getSegment: () => null,
     getWebsite: () => site, getAccount: () => owner, resetSegment() {},
-    setWebsite(value, account) { site=value; owner=account; handlers.websiteChanged(); },
-    on(name, fn) { handlers[name] = fn; }, off() {}
+    setWebsite(value, account) { site=value; owner=account; if (handlers.websiteChanged) handlers.websiteChanged(); },
+    on(name, fn) {
+        if (name === 'websiteChanged' && !handlers[name]) handlers[name] = fn;
+        else detailListeners[name] = fn;
+    },
+    off(name, fn) {
+        if (detailListeners[name] === fn) delete detailListeners[name];
+        if (handlers[name] === fn) delete handlers[name];
+    }
 };
 const reports = {
     fetchLive(a,s,cb) {return this.fetch(a,s,'live-only',cb);},
@@ -31,6 +55,14 @@ const reports = {
 const context = {exports:{}, require(name) {
     if (name==="L") return key => key;
     if (name==='mobilePreferences') return preferences;
+    if (name==='nativeReports') return native.exports;
+    if (name==='reportFilters') return {open(current, action) {
+        assert.equal(current, session);
+        filters.push(action);
+        if (action === 'detailSegment') return false;
+        handlers.blur();
+        return true;
+    }};
     if (name==='session') return session;
     if (name==='mobileReports') return reports;
     if (name==='layout') return {open() {},startRecordingWindows() {}};
@@ -55,6 +87,7 @@ let metadata, args;
 const entry = (name, dimension, module = 'Plugin') => ({
     get: key => key === 'category' ? 'Custom' : null,
     getReportName: () => name, getModule: () => module, getAction: () => dimension ? 'rows' : 'get',
+    hasParameters: () => false, getSortOrder: () => "visits",
     hasDimension: () => dimension, privateField: 'never-bridge-this'
 });
 const alloy = {
@@ -164,19 +197,64 @@ metadata.finish(metadata);
 assert.deepEqual(sent.at(-1).catalog, []);
 act('retryCatalog');
 const rows = entry('Same title',true), totals = entry('Same title',false);
-metadata.models = [rows, totals, entry('Hidden', true, 'API'), entry('Hidden', true, 'MultiSites')];
+metadata.models = [rows, totals, {...entry('Demo?token_auth=never-bridge-this',false,'Extra'),get:()=>''}, entry('Hidden', true, 'API'), entry('Hidden', true, 'MultiSites')];
 metadata.finish(metadata);
 const group = sent.at(-1).catalog[0];
 assert.equal(group.title,'Custom');
+const uncategorized = sent.at(-1).catalog[1];
+assert.ok(uncategorized.canOpen);
+assert.equal(uncategorized.items[0].title,'Demo');
 assert.equal(group.items.length,2);
 assert.ok(!JSON.stringify(sent).includes('never-bridge-this'));
+assert.equal(sent.at(-1).detail,null);
+const beforeDetail = opens;
 act('report',group.id);
+assert.equal(opens,beforeDetail);
+const detail = () => sent.at(-1).detail;
+assert.equal(detail().sections.length,2);
+assert.equal(detail().title,'Custom');
+pages[0].options.success();
+pages[1].options.error();
+assert.ok(detail().error);
+act('detailRetry');
+pages.at(-1).options.success();
+assert.ok(!detail().error);
+const section = detail().sections[0];
+assert.ok(section.more);
+act('detailMore',section.id);
+assert.equal(pages.at(-1).options.params.filter_offset,40);
+pages.at(-1).options.success();
+act('detailMetric',section.id+'|hits');
+assert.equal(pages.at(-1).metric,'hits');
+pages.at(-1).options.success();
+act('detailChild',section.id+'|7');
+assert.equal(pages.at(-1).options.params.idSubtable,'7');
+assert.ok(detail().canBack);
+act('detailBack');
+assert.equal(detail().title,'Custom');
+act('detailSegment');
+assert.equal(sent.at(-1).filterFailed,true);
+act('detailDate');
+assert.deepEqual(filters,['detailSegment','detailDate']);
+const hidden = sent.length;
+detailListeners.reportDateChanged();
+assert.equal(sent.length,hidden);
+handlers.focus();
+assert.ok(detail().busy);
+assert.equal(sent.at(-1).filterFailed,false);
+act('detailAdvanced');
 assert.equal(legacy,'report_composite');
 assert.equal(args.reportCategory,'Custom');
+act('detailClose');
+assert.equal(detail(),null);
 act('report',group.items[0].id);
+assert.equal(detail().sections.length,1);
+act('detailAdvanced');
 assert.equal(legacy,'report_with_dimension');
 assert.equal(args.report,rows);
+act('detailClose');
 act('report',group.items[1].id);
+act('detailAdvanced');
 assert.equal(legacy,'report_without_dimension');
 assert.equal(args.report,totals);
 act('realTime');
@@ -185,6 +263,11 @@ const previous = metadata, count = opens;
 session.setWebsite(model(3),owner);
 assert.ok(previous.aborted);
 previous.finish(previous);
+assert.ok(pages.at(-1).request.aborted);
+pages.at(-1).options.success();
+assert.equal(detail(),null);
+assert.deepEqual(detailListeners,{});
+assert.ok(!JSON.stringify(sent).includes('never-bridge-this'));
 act('report',group.items[0].id);
 assert.equal(opens,count);
 assert.ok(!sent.at(-1).catalog);
@@ -265,6 +348,10 @@ assert.match(dashboard,/TextField\("Search reports and categories"/);
 assert.match(dashboard,/Menu\("Choose site"/);
 assert.match(dashboard,/Menu\("Period"/);
 assert.doesNotMatch(dashboard,/panel = \.(sites|dates|options|appearance)/);
+for (const name of ['Close','Back','Retry','Metric','Child','More','Date','Segment','Advanced']) {
+    assert.ok(dashboard.includes('"detail' + name + '"'));
+}
+assert.ok(dashboard.includes('.accessibilityValue(Text(row.value))'));
 const preferencesView = dashboard.slice(dashboard.indexOf('var more: some View'),dashboard.indexOf('func sheet('));
 for (const label of ['Live refresh interval','Start screen','Appearance']) {
     assert.ok(preferencesView.includes('Picker("' + label + '"'));

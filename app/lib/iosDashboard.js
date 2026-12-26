@@ -91,6 +91,7 @@ exports.open = function (Alloy) {
                 reports.fetch(account, site, state.period, finish);
         } catch (_) { finish(true); }
     }
+    var provider, selectedReport;
     var browsing = start === 'reports', metadata, revision = 0;
     var destinations = Object.create(null);
 
@@ -112,6 +113,15 @@ exports.open = function (Alloy) {
         state.catalogError = true;
         send();
     }
+    // Plugin labels can contain links. Keep raw category keys on the Alloy side.
+    function catalogLabel(text) {
+        var account = session.getAccount();
+        var token = account && account.get && account.get('tokenAuth');
+        if (token) text = text.split(token).join('[redacted]');
+        return text.replace(/(https?:\/\/)[^/\s@]+@/gi, '$1')
+            .replace(/([\w/])\?[^\s]*|((?:https?:\/\/|\/)[^\s?#]*)[?#][^\s]*/gi, '$1$2')
+            .replace(/(?:token_auth|tokenAuth|password)\s*[:=]\s*[^\s&]+/gi, '[redacted]');
+    }
     function catalogReady(collection) {
         if (collection !== metadata || !state.catalogBusy) return;
         var groups = [], categories = Object.create(null);
@@ -123,14 +133,17 @@ exports.open = function (Alloy) {
             var title = typeof category === 'string' && category ? category : '';
             var id = revision + '-' + index;
             if (!categories[title]) {
-                var group = {id: 'g' + id, title: title || require('L')('General_Reports'), items: []};
+                var group = {id: 'g' + id, title: catalogLabel(title) || require('L')('General_Reports'), items: []};
                 categories[title] = group;
                 groups.push(group);
-                group.canOpen = !!title;
-                if (title) destinations[group.id] = {reportCategory: title};
+                group.canOpen = true;
+                destinations[group.id] = {title: group.title, models: [],
+                    legacy: title ? {reportCategory: title} : {}};
             }
+            name = catalogLabel(name);
             categories[title].items.push({id: id, title: name});
-            destinations[id] = {report: item};
+            destinations[categories[title].id].models.push(item);
+            destinations[id] = {title: name, models: [item], legacy: {report: item}};
         });
         state.catalog = groups;
         state.catalogBusy = false;
@@ -153,18 +166,52 @@ exports.open = function (Alloy) {
     function openReport(id) {
         var target = destinations[id];
         if (!target || !visible || !active || !browsing || !session.getWebsite() || !session.getAccount()) return;
+        if (provider) return;
+        selectedReport = target;
+        var instance = require('nativeReports').create(session, function (detail) {
+            if (provider !== instance) return;
+            state.detail = detail;
+            if (detail === null) disposeReport();
+            if (visible && active) send();
+        });
+        provider = instance;
+        instance.open(target.title, target.models.slice());
+    }
+    function disposeReport() {
+        var previous = provider;
+        provider = selectedReport = null;
+        state.detail = null;
+        state.filterFailed = false;
+        if (previous) previous.dispose();
+    }
+    function reportAction(name, value) {
+        if (!provider || !visible || !active || !browsing) return;
+        if (name === 'detailDate' || name === 'detailSegment') {
+            state.filterFailed = false;
+            if (!require('reportFilters').open(session, name)) {
+                state.filterFailed = true;
+                send();
+            }
+            return;
+        }
+        if (name !== 'detailAdvanced') {
+            provider.action(name, value || '');
+            return;
+        }
+        var target = selectedReport.legacy;
         var controller = 'report_composite';
         if (target.report) controller = target.report.hasDimension() ?
             'report_with_dimension' : 'report_without_dimension';
         Alloy.createController(controller, target).open();
     }
     function changeSite() {
+        disposeReport();
         clearCatalog();
         cancel();
         siteGeneration++;
         sites = [];
         var site = session.getWebsite(), account = session.getAccount();
-        state = {name: site ? String(site.getName()) : '', period: state.period, sites: [],
+        state = {detail: null, name: site ? String(site.getName()) : '', period: state.period, sites: [],
             siteRevision: siteGeneration, selected: site ? String(site.getSiteId()) : '', busy: false};
         if (account && site) {
             Ti.App.Properties.setString('ios.lastSite.' + account.id, state.selected);
@@ -225,8 +272,14 @@ exports.open = function (Alloy) {
     function action(event) {
         var value = event.value;
         switch (event.action) {
+            case 'detailClose': case 'detailBack': case 'detailRetry':
+            case 'detailMetric': case 'detailChild': case 'detailMore':
+            case 'detailDate': case 'detailSegment': case 'detailAdvanced':
+                reportAction(event.action, value);
+                break;
             case 'catalog':
                 browsing = value === '1';
+                if (!browsing && provider) provider.close();
                 loadCatalog();
                 break;
             case 'retryCatalog': loadCatalog(true); break;
@@ -309,6 +362,7 @@ exports.open = function (Alloy) {
     window.addEventListener('blur', function () { visible = false; cancel(); });
     window.addEventListener('close', function () {
         pause();
+        disposeReport();
         clearCatalog();
         siteGeneration++;
         session.off('websiteChanged', changeSite);

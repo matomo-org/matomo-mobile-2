@@ -54,7 +54,26 @@ private struct CatalogGroup: Decodable, Identifiable {
     let items: [Item]
 }
 
+private struct ReportDetail: Decodable {
+    struct Section: Decodable, Identifiable {
+        struct Metric: Decodable, Identifiable { let id, title: String }
+        struct Row: Decodable {
+            let title, value, child: String
+            let chartValue: Double?
+        }
+        let id, title, date, metric: String
+        let metrics: [Metric]
+        let rows: [Row]
+        let more, error: Bool
+    }
+    let title: String
+    let busy, error, canBack: Bool
+    let sections: [Section]
+}
+
 private struct ScreenData: Decodable {
+    let filterFailed: Bool?
+    let detail: ReportDetail?
     let catalog: [CatalogGroup]?
     let catalogBusy, catalogError: Bool?
     let period, name: String
@@ -156,6 +175,130 @@ private enum Panel: Identifiable {
 }
 
 @available(iOS 17.0, *)
+private struct ReportPage: View {
+    let detail: ReportDetail
+    let filterFailed: Bool
+    let action: (String, String) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button {
+                    action(detail.canBack ? "detailBack" : "detailClose", "")
+                } label: {
+                    Label(detail.canBack ? "Back" : "Reports", systemImage: "chevron.left")
+                }
+                Spacer()
+                if detail.busy { ProgressView("Loading report").labelsHidden() }
+                if detail.canBack { Button("Close") { action("detailClose", "") } }
+            }.frame(minHeight: 44)
+            Text(detail.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Button("Date", systemImage: "calendar") { action("detailDate", "") }
+                    Button("Segment", systemImage: "line.3.horizontal.decrease.circle") { action("detailSegment", "") }
+                    Button("Advanced", systemImage: "slider.horizontal.3") { action("detailAdvanced", "") }
+                }.buttonStyle(.bordered).frame(minHeight: 44)
+            }
+            if filterFailed {
+                Text("Couldn’t open filter. Try again.").font(.footnote).foregroundStyle(.red)
+            }
+            TextField("Search loaded rows", text: $query).textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if detail.error || detail.sections.contains(where: { $0.error }) {
+                        Button("Couldn’t load all reports. Retry", systemImage: "arrow.clockwise") {
+                            action("detailRetry", "")
+                        }.frame(minHeight: 44)
+                    } else if detail.sections.isEmpty && !detail.busy {
+                        Text("No data available")
+                    }
+                    ForEach(detail.sections) { section in
+                        ReportCard(section: section, query: $query, busy: detail.busy, action: action)
+                    }
+                }.disabled(detail.busy)
+            }.scrollDismissesKeyboard(.immediately)
+                .id(detail.title)
+        }.padding(.horizontal)
+            .onChange(of: detail.title) { _, _ in query = "" }
+    }
+}
+
+@available(iOS 17.0, *)
+private struct ReportCard: View {
+    typealias Row = ReportDetail.Section.Row
+    let section: ReportDetail.Section
+    @Binding var query: String
+    let busy: Bool
+    let action: (String, String) -> Void
+
+    var body: some View {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows = section.rows.filter {
+            search.isEmpty || $0.title.localizedStandardContains(search) || $0.value.localizedStandardContains(search)
+        }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(section.title).font(.headline).accessibilityAddTraits(.isHeader)
+            if !section.date.isEmpty { Text(section.date).font(.subheadline).foregroundStyle(.secondary) }
+            if !section.metrics.isEmpty {
+                Picker("Metric", selection: Binding(get: { section.metric }, set: { metric in
+                    action("detailMetric", section.id + "|" + metric)
+                })) {
+                    ForEach(section.metrics) { metric in Text(metric.title).tag(metric.id) }
+                }.pickerStyle(.menu).frame(minHeight: 44)
+            }
+            if section.error { Label("Report unavailable", systemImage: "exclamationmark.triangle") }
+            if rows.isEmpty && !busy && !section.error {
+                Text(search.isEmpty ? "No data available" : "No matching rows").foregroundStyle(.secondary)
+            }
+            chart(rows)
+            ForEach(0..<rows.count, id: \.self) { index in
+                let row = rows[index]
+                Divider()
+                if row.child.isEmpty {
+                    line(row)
+                } else {
+                    Button {
+                        query = ""
+                        action("detailChild", section.id + "|" + row.child)
+                    } label: { line(row) }.accessibilityHint("Show breakdown")
+                }
+            }
+            if section.more {
+                Button("Show more") { action("detailMore", section.id) }.frame(minHeight: 44)
+            }
+        }.padding().frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    func line(_ row: Row) -> some View {
+        HStack {
+            Text(row.title).multilineTextAlignment(.leading)
+            Spacer()
+            Text(row.value).monospacedDigit().fontWeight(.semibold)
+            if !row.child.isEmpty { Image(systemName: "chevron.right").accessibilityHidden(true) }
+        }.frame(minHeight: 44).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder func chart(_ rows: [Row]) -> some View {
+        let sample = Array(rows.prefix(8))
+        if !sample.isEmpty && sample.allSatisfy({ $0.chartValue != nil }) {
+            Chart(0..<sample.count, id: \.self) { index in
+                let row = sample[index]
+                BarMark(x: .value("Row", String(index + 1)), y: .value("Value", row.chartValue ?? 0))
+                    .foregroundStyle(teal)
+                    .accessibilityLabel(Text(row.title))
+                    .accessibilityValue(Text(row.value))
+            }.frame(height: 140)
+            Text("First \(sample.count) rows in order").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+@available(iOS 17.0, *)
 private struct Dashboard: View {
     @ObservedObject var model: DashboardState
     @Environment(\.colorScheme) var scheme
@@ -186,7 +329,13 @@ private struct Dashboard: View {
     var body: some View {
         TabView(selection: $tab) {
             ForEach(0..<4, id: \.self) { index in
-                page(index).tabItem { Label(labels[index], systemImage: icons[index]) }.tag(index)
+                Group {
+                    if index == 2, let detail = data.detail {
+                        ReportPage(detail: detail, filterFailed: data.filterFailed == true, action: model.action)
+                    } else {
+                        page(index)
+                    }
+                }.tabItem { Label(labels[index], systemImage: icons[index]) }.tag(index)
             }
         }
         .onAppear { model.action("ready") }
@@ -548,7 +697,6 @@ private struct Dashboard: View {
         .onChange(of: search) { _, _ in expanded.removeAll() }
         command("Visitors in real time", "antenna.radiowaves.left.and.right") { model.action("realTime") }
         command("Visitor log", "person.2") { model.action("visits") }
-        command("Classic reports", "chart.bar.doc.horizontal") { model.action("classic") }
         Divider()
         Text("Channels · " + interval).font(.headline).accessibilityAddTraits(.isHeader)
     }
@@ -608,7 +756,7 @@ private struct Dashboard: View {
             }.pickerStyle(.menu).labelsHidden().accessibilityLabel("Appearance").frame(minHeight: 44)
         }
         Divider()
-        command("Classic reports", "chart.bar.doc.horizontal") { model.action("classic") }
+        command("Browse reports", "chart.bar.doc.horizontal") { tab = 2 }
         Divider()
         command("Settings", "gearshape") { model.action("settings") }
     }

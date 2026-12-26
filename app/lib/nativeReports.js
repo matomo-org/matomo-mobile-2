@@ -1,0 +1,230 @@
+// Matomo Mobile • GPL-3.0-or-later
+var Alloy = require('alloy');
+var PAGE = 40;
+var CONCURRENCY = 3;
+
+exports.create = function (session, publish) {
+    var current = null, history = [], serial = 0, disposed = false;
+
+    // Only projected scalar display fields leave JS. Never serialize a model,
+    // API error, request, or report metadata into the dashboard.
+    function display(value) {
+        if (typeof value !== 'string' && typeof value !== 'number') return '';
+        var text = String(value);
+        var account = session.getAccount();
+        var token = account && account.get && account.get('tokenAuth');
+        if (token) text = text.split(token).join('[redacted]');
+        return text.replace(/(https?:\/\/)[^/\s@]+@/gi, '$1')
+            .replace(/([\w/])\?[^\s]*|((?:https?:\/\/|\/)[^\s?#]*)[?#][^\s]*/gi, '$1$2')
+            .replace(/(?:token_auth|tokenAuth|password)\s*[:=]\s*[^\s&]+/gi, '[redacted]');
+    }
+
+    function section(model, parent, row) {
+        var metric = parent ? parent.view.metric : model.getSortOrder();
+        return {
+            model: model,
+            module: parent ? parent.childModule : model.getModule(),
+            action: parent ? parent.childAction : model.getAction(),
+            subtable: row && row.child,
+            pending: true,
+            view: {
+                id: String(++serial), title: display(row ? row.title : model.getReportName()),
+                date: '', metric: display(metric), metrics: [], rows: [], more: false, error: false
+            }
+        };
+    }
+
+    function emit() {
+        var sections = current.items.map(function (item) { return item.view; });
+        publish({
+            title: current.title,
+            busy: current.items.some(function (item) { return item.pending; }),
+            error: !sections.length || sections.some(function (s) { return s.error; }),
+            canBack: history.length > 0,
+            sections: sections
+        });
+    }
+
+    // Detach before abort: Titanium can invoke the error handler synchronously.
+    function cancel(item) {
+        var request = item.request;
+        item.request = null;
+        if (request) request.abortRunningRequests();
+    }
+
+    function suspend() {
+        var previous = current;
+        current = null;
+        if (previous) previous.items.forEach(cancel);
+    }
+
+    function readPage(item, collection) {
+        var view = item.view;
+        var columns = collection.getMetrics();
+        var dimension = collection.hasDimension();
+        var metrics = dimension ? Object.keys(columns).filter(function (key) {
+            return key && key !== 'label' && key.indexOf('|') < 0 && display(key) === key;
+        }).map(function (key) {
+            return {id: key, title: display(columns[key]) || key};
+        }) : [];
+        item.childModule = collection.getModule() || item.module;
+        item.childAction = collection.getActionToLoadSubTables();
+        var models = collection.models;
+        var rows = (dimension ? models.slice(0, PAGE) : models).map(function (model) {
+            var child = item.childAction && model.getSubtableId();
+            return {
+                title: display(model.getTitle()), value: display(model.getValue()),
+                child: child && /^\d+$/.test(String(child)) ? String(child) : ''
+            };
+        });
+        // A flat summary mixes units (counts, durations, rates). Only plot a
+        // single metric across dimensions. Keep the formatted value for text.
+        if (dimension && metrics.some(function (m) { return m.id === view.metric; })) {
+            rows.forEach(function (row) {
+                var raw = row.value.trim();
+                if (!/^[0-9]+(?:[.][0-9]+)?%?$/.test(raw)) return;
+                var number = Number(raw.replace(/%$/, ''));
+                if (isFinite(number)) row.chartValue = number;
+            });
+        }
+        item.view = Object.assign({}, view, {
+            date: display(collection.getReportDate()), metrics: metrics,
+            rows: view.rows.concat(rows), more: dimension && models.length > PAGE
+        });
+    }
+
+    function load(item) {
+        var request = Alloy.createCollection('piwikProcessedReport');
+        item.request = request;
+        function finish(success) {
+            if (item.request !== request) return;
+            item.request = null;
+            item.pending = false;
+            if (success && request.columns != null) readPage(item, request);
+            else item.view = Object.assign({}, item.view, {error: true});
+            pump();
+        }
+
+        var account = session.getAccount(), site = session.getWebsite();
+        if (!account || !site) return finish(false);
+        var date = session.getReportDate();
+        var params = Object.assign({}, item.model.hasParameters() ? item.model.getParameters() : {}, {
+            period: date ? date.getPeriodQueryString() : 'day',
+            date: date ? date.getDateQueryString() : 'today',
+            idSite: site.id, apiModule: item.module, apiAction: item.action,
+            filter_limit: PAGE + 1, filter_offset: item.view.rows.length
+        });
+        if (item.subtable) params.idSubtable = item.subtable;
+        try {
+            request.fetchProcessedReports(item.view.metric, {
+                account: account, segment: session.getSegment(), params: params,
+                success: function () { finish(true); },
+                error: function () { finish(false); }
+            });
+        } catch (error) {
+            if (item.request !== request) throw error;
+            finish(false);
+        }
+    }
+
+    function pump() {
+        var page = current;
+        if (!page || page.loading) return;
+        page.loading = true;
+        var active = 0;
+        for (var n = 0; current === page && n < page.items.length && active < CONCURRENCY; n++) {
+            var item = page.items[n];
+            if (item.pending && !item.request) load(item);
+            if (item.request) active++;
+        }
+        page.loading = false;
+        if (current === page) emit();
+    }
+
+    function open(title, models) {
+        if (disposed) return;
+        suspend();
+        history = [];
+        current = {title: display(title), items: models.map(function (model) { return section(model); })};
+        pump();
+    }
+
+    function close() {
+        if (!current) return;
+        suspend();
+        history = [];
+        publish(null);
+    }
+
+    function reload(item, metric) {
+        cancel(item);
+        item.pending = true;
+        item.view = Object.assign({}, item.view, {error: false}, metric ? {
+            metric: metric, rows: [], more: false, date: ''
+        } : {});
+    }
+
+    function refresh() {
+        if (!current) return;
+        // Subtable IDs are scoped to the old date and segment.
+        var root = history[0] || current;
+        suspend();
+        history = [];
+        current = root;
+        root.items.forEach(function (item) { reload(item, item.view.metric); });
+        pump();
+    }
+
+    function action(name, value) {
+        if (!current) return false;
+        if (name === 'detailClose') {
+            close();
+        } else if (name === 'detailBack') {
+            if (!history.length) {
+                close();
+                return true;
+            }
+            suspend();
+            current = history.pop();
+            pump();
+        } else if (name === 'detailRetry') {
+            current.items.forEach(function (item) {
+                if (item.view.error) reload(item);
+            });
+            pump();
+        } else {
+            var parts = String(value).split('|');
+            var item = current.items.find(function (s) { return s.view.id === parts[0]; });
+            if (!item || parts.length > 2) return false;
+            var view = item.view, key = parts[1];
+            if (name === 'detailMore' && parts.length === 1 && view.more && !item.pending) {
+                reload(item);
+            } else if (name === 'detailMetric' && key !== view.metric &&
+                       view.metrics.some(function (m) { return m.id === key; })) {
+                reload(item, key);
+            } else if (name === 'detailChild' && key) {
+                var row = view.rows.find(function (r) { return r.child === key; });
+                if (!row) return false;
+                history.push(current);
+                suspend();
+                current = {title: row.title, items: [section(item.model, item, row)]};
+            } else return false;
+            pump();
+        }
+        return true;
+    }
+
+    session.on('websiteChanged', close);
+    session.on('accountChanged', close);
+    session.on('reportDateChanged', refresh);
+    session.on('segmentChanged', refresh);
+    function dispose() {
+        disposed = true;
+        session.off('websiteChanged', close);
+        session.off('accountChanged', close);
+        session.off('reportDateChanged', refresh);
+        session.off('segmentChanged', refresh);
+        close();
+    }
+    return {open: open, action: action, close: close, dispose: dispose};
+};
